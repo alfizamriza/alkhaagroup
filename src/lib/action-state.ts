@@ -52,6 +52,18 @@ export const fields = {
               .max(9_999_999_999, { error: `${label} terlalu besar.` }),
           ),
       ),
+  /** Rupiah amount that may be empty or 0 (e.g. deposit). Empty -> 0. */
+  rupiahOrZero: (label = "Jumlah") =>
+    z
+      .string()
+      .transform((v) => v.replace(/[.\s]/g, ""))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d*$/, { error: `${label} harus berupa angka.` })
+          .transform((v) => (v === "" ? 0 : Number(v)))
+          .pipe(z.number().min(0).max(9_999_999_999, { error: `${label} terlalu besar.` })),
+      ),
   /** Decimal quantity from a form ("1,5" or "1.5"), max 2 decimals. */
   decimal: (label = "Jumlah", { min = 0, allowZero = false } = {}) =>
     z

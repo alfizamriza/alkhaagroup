@@ -15,3 +15,13 @@ export const ROOM_STATUS: Record<RoomStatus, { label: string; tone: "ok" | "neut
   kosong: { label: "Kosong", tone: "neutral" },
   perbaikan: { label: "Perbaikan", tone: "danger" },
 };
+
+/** Tenant document types, stored in media_files.caption; "foto" uses kind 'foto', the rest 'dokumen'. */
+export const TENANT_DOC_TYPES = [
+  { value: "ktp", label: "KTP" },
+  { value: "perjanjian", label: "Perjanjian sewa" },
+  { value: "foto", label: "Foto" },
+  { value: "lainnya", label: "Lainnya" },
+] as const;
+export type TenantDocType = (typeof TENANT_DOC_TYPES)[number]["value"];
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;

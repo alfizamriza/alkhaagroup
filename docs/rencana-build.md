@@ -45,12 +45,12 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 ## Tahap 4 — Kost
 
-- [ ] Penghuni: pilih kamar, tanggal mulai dan selesai, deposit, catatan
-- [ ] Dokumen dan foto penghuni (bucket `media`, signed URL)
+- [x] Penghuni: pilih kamar, tanggal mulai dan selesai, deposit, catatan (Bagian A: denah `/kost`, tambah/ubah/akhiri penghuni)
+- [x] Dokumen dan foto penghuni (bucket `media`, signed URL) (Bagian A: `media/kost/docs/{tenantId}/`, hapus hanya Super Admin)
 - [ ] Tagihan: buat bulanan atau tahunan sesuai periode sewa kamar
 - [ ] Pembayaran: tanggal, jumlah, metode, bukti; status tagihan berubah otomatis
 - [ ] Penanda telat (`v_rent_invoices.is_overdue`) dan tautan pengingat WhatsApp (`wa.me`)
-- [ ] Kontrak yang akan berakhir, riwayat penghuni lama
+- [ ] Kontrak yang akan berakhir, riwayat penghuni lama (riwayat per kamar selesai di Bagian A; kontrak yang akan berakhir belum)
 - [ ] Pengeluaran kost, foto kost dan kamar
 
 **Selesai bila:** penghuni masuk membuat kamar `terisi`, penghuni selesai membuat kamar `kosong`, dan pembayaran sebagian atau penuh mengubah status tagihan dengan benar.
@@ -105,12 +105,13 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 - [ ] Koreksi transaksi oleh Super Admin (hapus transaksi dengan konfirmasi dan tercatat di log aktivitas; ubah qty/harga item)
 - [ ] Koreksi pengeluaran oleh Super Admin (ubah atau hapus pengeluaran dengan konfirmasi, tercatat di log aktivitas)
+- [ ] Koreksi penghuni oleh Super Admin (ubah data penghuni yang sudah selesai, salah kamar, salah tanggal akhir; dengan konfirmasi, tercatat di log aktivitas). Trigger `guard_tenant_write` saat ini menolak pindah kamar dan pengaktifan ulang untuk semua role
 
 ### Known issue (tinjau sebelum rilis)
 
-- **Policy `media_read` terlalu luas.** Semua role yang login bisa membaca objek apa pun di bucket privat `media` jika path-nya diketahui. Bucket ini juga menyimpan KTP dan perjanjian penghuni. Perketat per prefix path sebelum rilis (mis. `kost/...` hanya Super Admin dan Admin Kost, `barber/...` hanya Super Admin dan Kasir). Sisi unggah (`media_insert`, `gallery_insert`) sudah dibatasi per prefix sejak migration `20261206_booking_expense_gallery.sql`; sisi baca belum.
+- ~~**Policy `media_read` terlalu luas.**~~ Selesai di migration `20261207_media_prefix_tenant_guard.sql`: baca dan unggah bucket `media` dibatasi per prefix (kasir `barber/`, admin kost `kost/`, Super Admin semua).
 - **`transaction_items.commission_amount` terbaca kasir lewat RLS.** UI kasir tidak menampilkan komisi, tetapi kolomnya bisa dibaca lewat request manual. Tinjau: tutup dengan view tanpa kolom komisi untuk kasir atau terima sebagai risiko.
-- **Foto bukti bayar dan nota yatim.** Jika kasir mengunggah bukti bayar atau foto nota lalu batal menyimpan, file di `media/barber/proofs/{userId}/` atau `media/barber/receipts/{userId}/` tertinggal (kasir tidak punya hak hapus). Perlu pembersihan berkala oleh Super Admin.
+- **Foto bukti bayar dan nota yatim.** Jika kasir mengunggah bukti bayar atau foto nota lalu batal menyimpan, file di `media/barber/proofs/{userId}/` atau `media/barber/receipts/{userId}/` tertinggal (kasir tidak punya hak hapus). Perlu pembersihan berkala oleh Super Admin. Hal yang sama berlaku untuk dokumen penghuni di `media/kost/docs/{tenantId}/` jika unggahan berhasil tetapi pencatatan `media_files` gagal (admin kost tidak punya hak hapus).
 
 ## Pengembangan lanjutan (setelah rilis)
 

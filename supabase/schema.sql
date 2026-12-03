@@ -157,7 +157,8 @@ create table public.tenants (
   created_by  uuid default auth.uid() references public.profiles(id),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
-  check (end_date is null or end_date >= start_date)
+  check (end_date is null or end_date >= start_date),
+  constraint tenants_end_date_when_done check (status = 'aktif' or end_date is not null)
 );
 -- Satu kamar hanya boleh punya satu penghuni aktif
 create unique index tenants_one_active_per_room
@@ -513,6 +514,45 @@ $$;
 create trigger trg_sync_room_status
   after insert or update or delete on public.tenants
   for each row execute function public.sync_room_status();
+
+-- Tenants: keep room status and history consistent (all roles). sync_room_status() is unchanged.
+-- Insert: new tenant must be 'aktif' and the room active and 'kosong'.
+-- Update: room_id cannot change (end the tenant, then add a new one); 'selesai' cannot become 'aktif'.
+create or replace function public.guard_tenant_write()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_active boolean;
+  v_status public.room_status;
+begin
+  if tg_op = 'INSERT' then
+    if new.status <> 'aktif' then
+      raise exception 'Penghuni baru harus berstatus aktif';
+    end if;
+    select is_active, status into v_active, v_status from rooms where id = new.room_id for update;
+    if not found or not v_active then
+      raise exception 'Kamar tidak ditemukan atau nonaktif';
+    end if;
+    if v_status <> 'kosong' then
+      raise exception 'Kamar tidak kosong (status: %)', v_status;
+    end if;
+  else
+    if new.room_id is distinct from old.room_id then
+      raise exception 'Kamar penghuni tidak bisa dipindah. Akhiri penghuni, lalu tambahkan penghuni baru di kamar lain';
+    end if;
+    if old.status = 'selesai' and new.status = 'aktif' then
+      raise exception 'Penghuni yang sudah selesai tidak bisa diaktifkan lagi';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_guard_tenant_write
+  before insert or update on public.tenants
+  for each row execute function public.guard_tenant_write();
 
 -- ---------- 4.5 Stok bertambah/berkurang sesuai pergerakan ----------
 create or replace function public.apply_stock_movement()
@@ -1044,7 +1084,8 @@ create policy "room_facilities_read_kost" on public.room_facilities
 create policy "tenants_kost_select" on public.tenants
   for select to authenticated using (public.app_role() = 'admin_kost');
 create policy "tenants_kost_insert" on public.tenants
-  for insert to authenticated with check (public.app_role() = 'admin_kost');
+  for insert to authenticated
+  with check (public.app_role() = 'admin_kost' and created_by = auth.uid());
 create policy "tenants_kost_update" on public.tenants
   for update to authenticated
   using (public.app_role() = 'admin_kost') with check (public.app_role() = 'admin_kost');
@@ -1172,7 +1213,12 @@ create policy "media_kost_select" on public.media_files
   using (public.app_role() = 'admin_kost' and business = 'kost');
 create policy "media_kost_insert" on public.media_files
   for insert to authenticated
-  with check (public.app_role() = 'admin_kost' and business = 'kost' and uploaded_by = auth.uid());
+  with check (
+    public.app_role() = 'admin_kost'
+    and business = 'kost'
+    and uploaded_by = auth.uid()
+    and storage_path like 'kost/%'
+  );
 
 -- stock_items, stock_movements, activity_logs, profiles(lain), barbers: hanya Super Admin.
 
@@ -1188,7 +1234,14 @@ on conflict (id) do nothing;
 
 create policy "media_read" on storage.objects
   for select to authenticated
-  using (bucket_id = 'media' and public.app_role() is not null);
+  using (
+    bucket_id = 'media'
+    and (
+      public.app_role() = 'super_admin'
+      or (public.app_role() = 'kasir_barber' and name like 'barber/%')
+      or (public.app_role() = 'admin_kost' and name like 'kost/%')
+    )
+  );
 create policy "media_insert" on storage.objects
   for insert to authenticated
   with check (
