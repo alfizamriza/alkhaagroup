@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import type { Database } from "@/types/database";
 import { getSupabasePublicEnv } from "./env";
 
@@ -8,6 +9,9 @@ import { getSupabasePublicEnv } from "./env";
 // Acts as the logged-in user (session from cookies); access is enforced by RLS.
 // With cacheComponents enabled, call this inside a <Suspense> boundary.
 export async function createClient() {
+  // supabase-js reads Date.now() while initializing the session; defer to request time
+  // so Cache Components does not hit it during prerendering.
+  await connection();
   const { url, publishableKey } = getSupabasePublicEnv();
   const cookieStore = await cookies();
 

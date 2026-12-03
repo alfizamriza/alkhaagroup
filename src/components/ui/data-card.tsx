@@ -1,5 +1,6 @@
 import { MoreHorizontal } from "lucide-react";
 import Image from "next/image";
+import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { Tag } from "./chip";
 import { StatusDot, type StatusTone } from "./status-dot";
@@ -14,6 +15,10 @@ type DataCardProps = {
   tags?: string[];
   status?: { tone: StatusTone; label: string };
   meta?: string;
+  /** Top-right menu. Omit for the default "..." button, pass null to hide it. */
+  menu?: ReactNode | null;
+  /** Actions under the card content. */
+  footer?: ReactNode;
   className?: string;
 };
 
@@ -34,10 +39,13 @@ export function DataCard({
   tags,
   status,
   meta,
+  menu,
+  footer,
   className,
 }: DataCardProps) {
   return (
     <article className={cx("relative flex flex-col rounded-card bg-surface p-5", className)}>
+      {menu === undefined ? (
       <button
         type="button"
         aria-label={`Menu ${title}`}
@@ -46,6 +54,9 @@ export function DataCard({
       >
         <MoreHorizontal className="size-5" aria-hidden />
       </button>
+      ) : (
+        menu && <div className="absolute right-3 top-3">{menu}</div>
+      )}
 
       <div className="mb-4 flex size-16 items-center justify-center overflow-hidden rounded-full bg-bg text-lg font-semibold">
         {imageUrl ? (
@@ -72,6 +83,8 @@ export function DataCard({
           {meta && <span className="text-sm font-semibold tabular-nums">{meta}</span>}
         </div>
       )}
+
+      {footer && <div className="mt-4 flex flex-wrap gap-2">{footer}</div>}
     </article>
   );
 }

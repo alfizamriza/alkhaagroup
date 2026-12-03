@@ -9,6 +9,7 @@ import { PillButton } from "@/components/ui/pill-button";
 import { PanelStat, SidePanel } from "@/components/ui/side-panel";
 import { StatNumber } from "@/components/ui/stat-number";
 import { StatusDot } from "@/components/ui/status-dot";
+import { requireRole } from "@/lib/auth/session";
 import { formatRupiah, formatRupiahShort } from "@/lib/format";
 import { FilterBar } from "@/components/ui/filter-bar";
 import {
@@ -27,7 +28,8 @@ import { MonthlyChart } from "./monthly-chart";
 
 export const metadata: Metadata = { title: "Dashboard · Alkhaa Group" };
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  await requireRole("super_admin");
   return (
     <div className="flex flex-col gap-6">
       <PageHeader

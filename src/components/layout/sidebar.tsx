@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { canAccess, type Role } from "@/lib/auth/roles";
 import { cx } from "@/lib/cx";
 import { NAV_ITEMS } from "./nav-items";
 
 const itemBase =
   "inline-flex size-12 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
-function NavLinks() {
+function NavLinks({ role }: { role: Role }) {
   const pathname = usePathname();
-  return NAV_ITEMS.map(({ href, label, icon: Icon, ready }) => {
-    const active = pathname === href || pathname.startsWith(`${href}/`);
+  return NAV_ITEMS.filter((item) => canAccess(role, item.match)).map(
+    ({ href, match, label, icon: Icon, ready }) => {
+    const active = pathname === match || pathname.startsWith(`${match}/`);
     if (!ready) {
       return (
         <span
@@ -40,25 +42,26 @@ function NavLinks() {
         <span className="sr-only">{label}</span>
       </Link>
     );
-  });
+    },
+  );
 }
 
-/** Icon-only sidebar on md+, bottom bar on mobile. */
-export function Sidebar() {
+/** Icon-only sidebar on md+, bottom bar on mobile. Shows only menus the role may open. */
+export function Sidebar({ role }: { role: Role }) {
   return (
     <>
       <nav
         aria-label="Menu utama"
         className="hidden shrink-0 flex-col items-center gap-2 pt-20 md:flex"
       >
-        <NavLinks />
+        <NavLinks role={role} />
       </nav>
 
       <nav
         aria-label="Menu utama"
         className="fixed inset-x-3 bottom-3 z-20 flex items-center justify-around rounded-chip bg-surface px-2 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.08)] md:hidden"
       >
-        <NavLinks />
+        <NavLinks role={role} />
       </nav>
     </>
   );

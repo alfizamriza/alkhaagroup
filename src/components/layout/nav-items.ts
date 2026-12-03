@@ -9,17 +9,19 @@ import {
 
 export type NavItem = {
   href: string;
+  /** Path prefix that marks the item active and decides access (see canAccess). */
+  match: string;
   label: string;
   icon: LucideIcon;
   /** false = page not built yet (later stages); rendered disabled. */
   ready: boolean;
 };
 
-// Super admin menu. Per-role filtering arrives in Tahap 1.
+// Filtered per role with canAccess() from lib/auth/roles.
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutGrid, ready: true },
-  { href: "/barber", label: "Barber", icon: Scissors, ready: false },
-  { href: "/kost", label: "Kost", icon: BedDouble, ready: false },
-  { href: "/keuangan", label: "Keuangan", icon: Wallet, ready: false },
-  { href: "/pengaturan", label: "Pengaturan", icon: Settings, ready: false },
+  { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: LayoutGrid, ready: true },
+  { href: "/barber/kasir", match: "/barber", label: "Barber", icon: Scissors, ready: true },
+  { href: "/kost", match: "/kost", label: "Kost", icon: BedDouble, ready: true },
+  { href: "/keuangan", match: "/keuangan", label: "Keuangan", icon: Wallet, ready: false },
+  { href: "/pengaturan/akun", match: "/pengaturan", label: "Pengaturan", icon: Settings, ready: true },
 ];
