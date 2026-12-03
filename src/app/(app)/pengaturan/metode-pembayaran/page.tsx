@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Metode Pembayaran · Alkhaa Group" }
 export default async function PaymentMethodsPage() {
   await requireRole("super_admin");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("payment_methods").select("id, name, is_active").order("name");
+  const { data, error } = await supabase.from("payment_methods").select("id, name, is_active, requires_proof").order("name");
   if (error) throw new Error("Gagal memuat metode pembayaran.");
 
   return (
@@ -21,8 +21,17 @@ export default async function PaymentMethodsPage() {
       addLabel="Tambah Metode"
       itemLabel="Metode pembayaran"
       emptyIcon={<CreditCard className="size-6" aria-hidden />}
-      items={(data ?? []).map((m) => ({ id: m.id, title: m.name, isActive: m.is_active, values: { name: m.name } }))}
-      fields={[{ name: "name", label: "Nama metode", type: "text", placeholder: "Contoh: QRIS" }]}
+      items={(data ?? []).map((m) => ({
+        id: m.id,
+        title: m.name,
+        tags: m.requires_proof ? ["Wajib bukti foto"] : undefined,
+        isActive: m.is_active,
+        values: { name: m.name, requires_proof: String(m.requires_proof) },
+      }))}
+      fields={[
+        { name: "name", label: "Nama metode", type: "text", placeholder: "Contoh: QRIS" },
+        { name: "requires_proof", label: "Wajib bukti foto", type: "checkbox", hint: "Kasir wajib memotret bukti bayar (mis. QRIS, transfer)." },
+      ]}
       saveAction={savePaymentMethod}
       toggleAction={togglePaymentMethod}
     />

@@ -101,6 +101,16 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 - Klien anonim hanya bisa memakai RPC booking dan view `public_*`
 - Akun nonaktif tidak bisa membaca data apa pun
 
+### Tugas wajib sebelum rilis
+
+- [ ] Koreksi transaksi oleh Super Admin (hapus transaksi dengan konfirmasi dan tercatat di log aktivitas; ubah qty/harga item)
+
+### Known issue (tinjau sebelum rilis)
+
+- **Policy `media_read` terlalu luas.** Semua role yang login bisa membaca objek apa pun di bucket privat `media` jika path-nya diketahui. Bucket ini juga menyimpan KTP dan perjanjian penghuni. Perketat per prefix path sebelum rilis (mis. `kost/...` hanya Super Admin dan Admin Kost, `barber/...` hanya Super Admin dan Kasir). `media_insert` juga belum dibatasi per prefix.
+- **`transaction_items.commission_amount` terbaca kasir lewat RLS.** UI kasir tidak menampilkan komisi, tetapi kolomnya bisa dibaca lewat request manual. Tinjau: tutup dengan view tanpa kolom komisi untuk kasir atau terima sebagai risiko.
+- **Foto bukti bayar yatim.** Jika kasir mengunggah bukti lalu batal menyimpan transaksi, file di `media/barber/proofs/{userId}/` tertinggal (kasir tidak punya hak hapus). Perlu pembersihan berkala oleh Super Admin.
+
 ## Pengembangan lanjutan (setelah rilis)
 
 - Pengingat WhatsApp otomatis

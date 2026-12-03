@@ -132,6 +132,7 @@ export type Database = {
           id: string
           notes: string | null
           payment_method_id: string | null
+          proof_path: string | null
           total: number
           trx_at: string
         }
@@ -145,6 +146,7 @@ export type Database = {
           id?: string
           notes?: string | null
           payment_method_id?: string | null
+          proof_path?: string | null
           total?: number
           trx_at?: string
         }
@@ -157,6 +159,7 @@ export type Database = {
           id?: string
           notes?: string | null
           payment_method_id?: string | null
+          proof_path?: string | null
           total?: number
           trx_at?: string
         }
@@ -471,17 +474,20 @@ export type Database = {
           id: string
           is_active: boolean
           name: string
+          requires_proof: boolean
         }
         ComputedFields: never
         Insert: {
           id?: string
           is_active?: boolean
           name: string
+          requires_proof?: boolean
         }
         Update: {
           id?: string
           is_active?: boolean
           name?: string
+          requires_proof?: boolean
         }
         Relationships: []
       }
@@ -1303,6 +1309,16 @@ export type Database = {
         Returns: string[]
       }
       booking_config: { Args: Record<PropertyKey, never>; Returns: Json }
+      create_barber_transaction: {
+        Args: {
+          p_barber_id: string
+          p_customer_name: string
+          p_items: Json
+          p_payment_method_id: string
+          p_proof_path?: string
+        }
+        Returns: Json
+      }
       create_booking: {
         Args: {
           p_barber: string

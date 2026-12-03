@@ -15,3 +15,10 @@ export function galleryUrl(path: string): string {
 export function galleryFolder(business: "kost" | "barber", refTable: string, refId: string) {
   return `${business}/${refTable}/${refId}`;
 }
+
+export const MEDIA_BUCKET = "media";
+
+/** Private folder for one user's payment proofs: "barber/proofs/<userId>". */
+export function proofFolder(userId: string) {
+  return `barber/proofs/${userId}`;
+}
