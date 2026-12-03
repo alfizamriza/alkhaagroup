@@ -30,7 +30,7 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
         if (e.target === ref.current) onClose(); // click on backdrop
       }}
       aria-labelledby="dialog-title"
-      className="m-0 mt-auto w-full max-w-none rounded-t-card bg-surface p-0 text-ink backdrop:bg-black/40 sm:m-auto sm:max-w-md sm:rounded-card"
+      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-card bg-surface p-0 text-ink backdrop:bg-black/40 sm:m-auto sm:max-w-md sm:rounded-card"
     >
       <div className="flex flex-col gap-5 p-6">
         <div className="flex items-start justify-between gap-4">

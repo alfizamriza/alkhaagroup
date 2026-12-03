@@ -23,5 +23,5 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/barber/kasir", match: "/barber", label: "Barber", icon: Scissors, ready: true },
   { href: "/kost", match: "/kost", label: "Kost", icon: BedDouble, ready: true },
   { href: "/keuangan", match: "/keuangan", label: "Keuangan", icon: Wallet, ready: false },
-  { href: "/pengaturan/akun", match: "/pengaturan", label: "Pengaturan", icon: Settings, ready: true },
+  { href: "/pengaturan", match: "/pengaturan", label: "Pengaturan", icon: Settings, ready: true },
 ];

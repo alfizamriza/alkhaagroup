@@ -1,7 +1,9 @@
 "use client";
 
 import { KeyRound, Plus, Power, UserCog, Users } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useFormAction } from "@/lib/use-form-action";
+import { BackLink } from "@/components/master/back-link";
 import { DataCard } from "@/components/ui/data-card";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -64,6 +66,7 @@ export function AccountsView({
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink href="/pengaturan" label="Pengaturan" />
       <PageHeader
         title="Akun"
         action={
@@ -183,38 +186,33 @@ export function AccountsView({
 
 /** Calls onDone once when the action succeeds. */
 function useDone(state: ActionState, onDone: (m?: string) => void) {
+  const called = useRef(false);
   useEffect(() => {
-    if (state.ok) onDone(state.message);
+    if (state.ok && !called.current) {
+      called.current = true;
+      onDone(state.message);
+    }
   }, [state, onDone]);
 }
 
 function CreateForm({ onDone }: { onDone: (m?: string) => void }) {
   const [clientErrors, setClientErrors] = useState<Record<string, string | undefined>>({});
-  const [state, action, pending] = useActionState(createAccount, {});
+  const [state, onSubmit, pending] = useFormAction(createAccount, (fd) => {
+    const parsed = createAccountSchema.safeParse(Object.fromEntries(fd));
+    if (parsed.success) {
+      setClientErrors({});
+      return true;
+    }
+    const f: Record<string, string> = {};
+    for (const issue of parsed.error.issues) f[String(issue.path[0])] ??= issue.message;
+    setClientErrors(f);
+    return false;
+  });
   useDone(state, onDone);
   const errors = { ...state.fieldErrors, ...clientErrors };
 
   return (
-    <form
-      action={action}
-      noValidate
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        const fd = new FormData(e.currentTarget);
-        const parsed = createAccountSchema.safeParse(Object.fromEntries(fd));
-        if (!parsed.success) {
-          e.preventDefault();
-          const f: Record<string, string> = {};
-          for (const issue of parsed.error.issues) {
-            const key = String(issue.path[0]);
-            f[key] ??= issue.message;
-          }
-          setClientErrors(f);
-        } else {
-          setClientErrors({});
-        }
-      }}
-    >
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {state.message && !state.ok && <FormMessage tone="error">{state.message}</FormMessage>}
       <Field label="Nama lengkap" htmlFor="fullName" error={errors.fullName}>
         <Input id="fullName" name="fullName" autoComplete="off" aria-invalid={!!errors.fullName || undefined} />
@@ -248,10 +246,10 @@ function CreateForm({ onDone }: { onDone: (m?: string) => void }) {
 }
 
 function RoleForm({ account, onDone }: { account: Account; onDone: (m?: string) => void }) {
-  const [state, action, pending] = useActionState(updateRole, {});
+  const [state, onSubmit, pending] = useFormAction(updateRole);
   useDone(state, onDone);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <input type="hidden" name="id" value={account.id} />
       {state.message && !state.ok && <FormMessage tone="error">{state.message}</FormMessage>}
       <Field label="Role" htmlFor="edit-role" error={state.fieldErrors?.role}>
@@ -272,22 +270,15 @@ function RoleForm({ account, onDone }: { account: Account; onDone: (m?: string) 
 
 function PasswordForm({ account, onDone }: { account: Account; onDone: (m?: string) => void }) {
   const [clientError, setClientError] = useState<string>();
-  const [state, action, pending] = useActionState(resetPassword, {});
+  const [state, onSubmit, pending] = useFormAction(resetPassword, (fd) => {
+    const r = passwordSchema.safeParse(fd.get("password"));
+    setClientError(r.success ? undefined : r.error.issues[0]?.message);
+    return r.success;
+  });
   useDone(state, onDone);
   const error = clientError ?? state.fieldErrors?.password;
   return (
-    <form
-      action={action}
-      noValidate
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        const r = passwordSchema.safeParse(new FormData(e.currentTarget).get("password"));
-        if (!r.success) {
-          e.preventDefault();
-          setClientError(r.error.issues[0]?.message);
-        } else setClientError(undefined);
-      }}
-    >
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="id" value={account.id} />
       {state.message && !state.ok && <FormMessage tone="error">{state.message}</FormMessage>}
       <Field label="Password baru" htmlFor="reset-password" error={error} hint="Minimal 8 karakter.">

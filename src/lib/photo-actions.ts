@@ -1,0 +1,96 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { ActionState } from "@/lib/action-state";
+import type { Role } from "@/lib/auth/roles";
+import { requireRole } from "@/lib/auth/session";
+import { GALLERY_BUCKET, galleryFolder } from "@/lib/storage";
+import { createClient } from "@/lib/supabase/server";
+
+// Photos live in the public "gallery" bucket; media_files stores the PATH.
+// Allowlist of records that may have photos, who may manage them, and which page to refresh.
+// (Bagian B adds barbers here.)
+const TARGETS = {
+  rooms: { business: "kost", roles: ["super_admin"], revalidate: (id: string) => [`/pengaturan/kamar`, `/pengaturan/kamar/${id}`] },
+} as const satisfies Record<
+  string,
+  { business: "kost" | "barber"; roles: readonly Role[]; revalidate: (id: string) => string[] }
+>;
+
+export type PhotoTarget = keyof typeof TARGETS;
+
+const addSchema = z.object({
+  refTable: z.enum(Object.keys(TARGETS) as [PhotoTarget, ...PhotoTarget[]]),
+  refId: z.uuid(),
+  path: z.string().max(300),
+});
+
+export async function addPhoto(input: { refTable: PhotoTarget; refId: string; path: string }): Promise<ActionState> {
+  const parsed = addSchema.safeParse(input);
+  if (!parsed.success) return { message: "Data foto tidak valid." };
+  const { refTable, refId, path } = parsed.data;
+  const target = TARGETS[refTable];
+  await requireRole(...target.roles);
+
+  // Path must be inside this record's folder: <business>/<table>/<id>/<uuid>.webp
+  const folder = galleryFolder(target.business, refTable, refId);
+  if (!new RegExp(`^${folder}/[0-9a-f-]{36}\\.webp$`).test(path)) {
+    return { message: "Lokasi file foto tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { data: owner } = await supabase.from(refTable).select("id").eq("id", refId).maybeSingle();
+  if (!owner) return { message: "Data tidak ditemukan." };
+
+  const { error } = await supabase.from("media_files").insert({
+    business: target.business,
+    kind: "foto",
+    ref_table: refTable,
+    ref_id: refId,
+    storage_path: path,
+  });
+  if (error) return { message: "Gagal menyimpan data foto." };
+
+  target.revalidate(refId).forEach((p) => revalidatePath(p));
+  return { ok: true, message: "Foto ditambahkan." };
+}
+
+export async function deletePhoto(input: { mediaId: string }): Promise<ActionState> {
+  const mediaId = z.uuid().safeParse(input.mediaId);
+  if (!mediaId.success) return { message: "Data foto tidak valid." };
+
+  const supabase = await createClient();
+  const { data: media } = await supabase
+    .from("media_files")
+    .select("id, ref_table, ref_id, storage_path")
+    .eq("id", mediaId.data)
+    .maybeSingle();
+  if (!media || !media.ref_table || !(media.ref_table in TARGETS)) return { message: "Foto tidak ditemukan." };
+  const target = TARGETS[media.ref_table as PhotoTarget];
+  await requireRole(...target.roles);
+
+  // Delete the file first (as the logged-in user, RLS applies). Keep the row if the file stays.
+  const { data: removed, error: rmError } = await supabase.storage
+    .from(GALLERY_BUCKET)
+    .remove([media.storage_path]);
+  if (rmError || !removed?.length) return { message: "File foto gagal dihapus dari penyimpanan." };
+
+  const { error } = await supabase.from("media_files").delete().eq("id", media.id);
+  if (error) return { message: "File terhapus, tetapi data foto gagal dihapus." };
+
+  if (media.ref_id) target.revalidate(media.ref_id).forEach((p) => revalidatePath(p));
+  return { ok: true, message: "Foto dihapus." };
+}
+
+/** Best-effort cleanup when the upload succeeded but recording it failed. */
+export async function discardUpload(input: { refTable: PhotoTarget; refId: string; path: string }) {
+  const parsed = addSchema.safeParse(input);
+  if (!parsed.success) return;
+  const target = TARGETS[parsed.data.refTable];
+  await requireRole(...target.roles);
+  const folder = galleryFolder(target.business, parsed.data.refTable, parsed.data.refId);
+  if (!parsed.data.path.startsWith(`${folder}/`)) return;
+  const supabase = await createClient();
+  await supabase.storage.from(GALLERY_BUCKET).remove([parsed.data.path]);
+}

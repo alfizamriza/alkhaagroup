@@ -942,6 +942,11 @@ create policy "media_delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'media' and public.app_role() = 'super_admin');
 
+-- Diperlukan agar storage.remove() bisa menghapus file (delete butuh SELECT + DELETE).
+-- Migration: supabase/migrations/20261204_gallery_select_policy.sql
+create policy "gallery_select" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'gallery' and public.app_role() is not null);
 create policy "gallery_insert" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'gallery' and public.app_role() is not null);
