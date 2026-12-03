@@ -5,27 +5,13 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatNumber } from "@/components/ui/stat-number";
-import { StatusDot, type StatusTone } from "@/components/ui/status-dot";
 import { requireRole } from "@/lib/auth/session";
-import { cx } from "@/lib/cx";
-import { ROOM_STATUS, type RoomStatus } from "@/lib/kost";
+import type { MapRoom } from "@/lib/kost";
 import { createClient } from "@/lib/supabase/server";
+import { MapLegend, RoomMap2D } from "./room-map-2d";
+import { RoomMapSwitch } from "./room-map-switch";
 
 export const metadata: Metadata = { title: "Kost · Alkhaa Group" };
-
-type MapRoom = {
-  id: string;
-  number: string;
-  floor: number;
-  status: RoomStatus;
-  tenantName: string | null;
-  overdue: boolean;
-};
-
-function toneOf(r: MapRoom): { tone: StatusTone; label: string } {
-  if (r.status === "terisi" && r.overdue) return { tone: "warn", label: "Terisi, ada tagihan telat" };
-  return ROOM_STATUS[r.status];
-}
 
 export default async function KostPage() {
   const profile = await requireRole("super_admin", "admin_kost");
@@ -48,8 +34,7 @@ export default async function KostPage() {
       tenantName: r.tenant_name,
       overdue: !!r.has_overdue,
     }));
-  const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => b - a);
-  const count = (s: RoomStatus) => rooms.filter((r) => r.status === s).length;
+  const count = (s: MapRoom["status"]) => rooms.filter((r) => r.status === s).length;
   const overdue = rooms.filter((r) => r.status === "terisi" && r.overdue).length;
 
   return (
@@ -83,53 +68,8 @@ export default async function KostPage() {
         </Card>
       ) : (
         <Card className="flex flex-col gap-5 p-3 sm:p-5">
-          <div className="flex flex-wrap gap-x-4 gap-y-2 px-1 text-muted" aria-label="Keterangan warna">
-            <StatusDot tone="ok" label="Terisi" className="text-xs" />
-            <StatusDot tone="neutral" label="Kosong" className="text-xs" />
-            <StatusDot tone="danger" label="Perbaikan" className="text-xs" />
-            <StatusDot tone="warn" label="Tagihan telat" className="text-xs" />
-          </div>
-          {floors.map((floor) => (
-            <section key={floor} aria-labelledby={`lantai-${floor}`} className="flex flex-col gap-2">
-              <h2 id={`lantai-${floor}`} className="px-1 text-sm font-semibold">
-                Lantai {floor}
-              </h2>
-              <ul className="grid grid-cols-5 gap-1.5 sm:gap-3">
-                {rooms
-                  .filter((r) => r.floor === floor)
-                  .map((r) => {
-                    const s = toneOf(r);
-                    return (
-                      <li key={r.id} className="min-w-0">
-                        <Link
-                          href={`/kost/kamar/${r.id}`}
-                          aria-label={`Kamar ${r.number}, ${s.label}${r.tenantName ? `, ${r.tenantName}` : ""}`}
-                          className={cx(
-                            "flex min-h-16 flex-col justify-between gap-1 rounded-[14px] p-2 transition-colors sm:min-h-24 sm:rounded-[18px] sm:p-3",
-                            s.tone === "warn" ? "bg-accent text-accent-ink" : "bg-bg hover:bg-line",
-                            r.status === "perbaikan" && "opacity-80",
-                          )}
-                        >
-                          <span className="flex items-center justify-between gap-1">
-                            <span className="truncate text-sm font-bold leading-none sm:text-lg">{r.number}</span>
-                            <span
-                              aria-hidden
-                              className={cx(
-                                "size-2.5 shrink-0 rounded-full",
-                                { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", neutral: "bg-neutral" }[s.tone],
-                              )}
-                            />
-                          </span>
-                          <span className={cx("block truncate text-[11px] leading-tight sm:text-xs", s.tone === "warn" ? "" : "text-muted")}>
-                            {r.tenantName ?? (r.status === "perbaikan" ? "Perbaikan" : "Kosong")}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </section>
-          ))}
+          <MapLegend />
+          <RoomMapSwitch rooms={rooms} map2d={<RoomMap2D rooms={rooms} />} />
         </Card>
       )}
     </div>

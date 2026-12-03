@@ -25,3 +25,19 @@ export const TENANT_DOC_TYPES = [
 ] as const;
 export type TenantDocType = (typeof TENANT_DOC_TYPES)[number]["value"];
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+/** One room on the kost map (2D and 3D), from v_room_map. */
+export type MapRoom = {
+  id: string;
+  number: string;
+  floor: number;
+  status: RoomStatus;
+  tenantName: string | null;
+  overdue: boolean;
+};
+
+/** Map tone + label: occupied rooms with an overdue invoice are highlighted (lime card, warn dot). */
+export function roomTone(r: MapRoom): { tone: "ok" | "neutral" | "danger" | "warn"; label: string } {
+  if (r.status === "terisi" && r.overdue) return { tone: "warn", label: "Terisi, ada tagihan telat" };
+  return ROOM_STATUS[r.status];
+}
