@@ -1332,6 +1332,10 @@ export type Database = {
         }
         Returns: string
       }
+      generate_rent_invoices: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       link_booking_transaction: {
         Args: { p_booking_id: string; p_transaction_id: string }
         Returns: undefined

@@ -31,3 +31,8 @@ export function waLink(phone: string) {
   if (digits.startsWith("0")) digits = `62${digits.slice(1)}`;
   return `https://wa.me/${digits}`;
 }
+
+/** wa.me link with a prefilled message. */
+export function waMessageLink(phone: string, text: string) {
+  return `${waLink(phone)}?text=${encodeURIComponent(text)}`;
+}

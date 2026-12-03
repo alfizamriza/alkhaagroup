@@ -26,8 +26,10 @@ type Target = {
 const TARGETS = {
   rooms: {
     business: "kost",
-    roles: ["super_admin"],
-    revalidate: (id: string) => [`/pengaturan/kamar`, `/pengaturan/kamar/${id}`],
+    // Admin Kost may add room photos from /kost/kamar/[id]; only Super Admin deletes.
+    roles: ["super_admin", "admin_kost"],
+    deleteRoles: ["super_admin"],
+    revalidate: (id: string) => [`/pengaturan/kamar`, `/pengaturan/kamar/${id}`, `/kost/kamar/${id}`],
   },
   barbers: {
     business: "barber",
@@ -42,6 +44,13 @@ const TARGETS = {
     deleteRoles: ["super_admin"],
     standalone: true,
     revalidate: () => ["/barber/galeri"],
+  },
+  kost_gallery: {
+    business: "kost",
+    roles: ["super_admin", "admin_kost"],
+    deleteRoles: ["super_admin"],
+    standalone: true,
+    revalidate: () => ["/kost/galeri"],
   },
 } as const satisfies Record<string, Target>;
 
@@ -91,7 +100,7 @@ export async function addPhoto(input: { refTable: PhotoTarget; refId: string | n
   }
 
   const supabase = await createClient();
-  if (refId && refTable !== "barber_gallery") {
+  if (refId && (refTable === "rooms" || refTable === "barbers")) {
     const { data: owner } = await supabase.from(refTable).select("id").eq("id", refId).maybeSingle();
     if (!owner) return { message: "Data tidak ditemukan." };
   }

@@ -10,8 +10,8 @@ import { PhotoCapture, releaseCapture, type CaptureState } from "@/components/ui
 import { PillButton } from "@/components/ui/pill-button";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { formatDate, formatRupiah } from "@/lib/format";
+import type { ActionState } from "@/lib/action-state";
 import { useFormAction } from "@/lib/use-form-action";
-import { saveExpense } from "./actions";
 
 export type ExpenseRow = {
   id: string;
@@ -29,12 +29,15 @@ type Props = {
   categories: { id: string; name: string }[];
   receiptFolder: string;
   today: string;
-  /** Earliest date allowed for the kasir (undefined = Super Admin). */
+  /** Earliest date allowed for kasir / admin kost (undefined = Super Admin). */
   minDate?: string;
+  /** Server action for this business (saveBarberExpense or saveKostExpense). */
+  action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
+  businessLabel: string;
 };
 
 /** Read-only list plus an add form. No edit or delete here (corrections are a Super Admin task before release). */
-export function ExpenseView({ rows, categories, receiptFolder, today, minDate }: Props) {
+export function ExpenseView({ rows, categories, receiptFolder, today, minDate, action, businessLabel }: Props) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,7 +100,7 @@ export function ExpenseView({ rows, categories, receiptFolder, today, minDate }:
         </ul>
       )}
 
-      <Dialog open={open} onClose={() => setOpen(false)} title="Catat pengeluaran barber">
+      <Dialog open={open} onClose={() => setOpen(false)} title={`Catat pengeluaran ${businessLabel}`}>
         {open && (
           <ExpenseForm
             key={formKey}
@@ -105,6 +108,8 @@ export function ExpenseView({ rows, categories, receiptFolder, today, minDate }:
             receiptFolder={receiptFolder}
             today={today}
             minDate={minDate}
+            action={action}
+            businessLabel={businessLabel}
             onDone={(m) => {
               setOpen(false);
               if (m) setNotice(m);
@@ -121,10 +126,12 @@ function ExpenseForm({
   receiptFolder,
   today,
   minDate,
+  action,
+  businessLabel,
   onDone,
 }: Omit<Props, "rows"> & { onDone: (m?: string) => void }) {
   const [receipt, setReceipt] = useState<CaptureState>({ status: "idle" });
-  const [state, onSubmit, pending] = useFormAction(saveExpense);
+  const [state, onSubmit, pending] = useFormAction(action);
   const called = useRef(false);
   useEffect(() => {
     if (state.ok && !called.current) {
@@ -137,7 +144,7 @@ function ExpenseForm({
   const a = (k: string) => (err[k] ? { "aria-invalid": true, "aria-describedby": `e-${k}-error` } : {});
 
   if (categories.length === 0) {
-    return <p className="text-sm text-muted">Belum ada kategori pengeluaran barber. Minta Super Admin menambahkannya di Pengaturan.</p>;
+    return <p className="text-sm text-muted">Belum ada kategori pengeluaran {businessLabel}. Minta Super Admin menambahkannya di Pengaturan.</p>;
   }
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">

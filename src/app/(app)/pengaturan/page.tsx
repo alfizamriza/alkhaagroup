@@ -1,4 +1,4 @@
-import { ArrowRight, BedDouble, CalendarClock, CreditCard, FolderTree, Layers, Package, Receipt, Scissors, Sofa, UserRound, Users } from "lucide-react";
+import { ArrowRight, BedDouble, CalendarClock, CreditCard, FileClock, FolderTree, Layers, Package, Receipt, Scissors, Sofa, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionTitle } from "@/components/ui/card";
@@ -22,6 +22,7 @@ const GROUPS = [
       { href: "/pengaturan/kamar", label: "Kamar", desc: "Nomor, lantai, harga, fasilitas, foto", icon: BedDouble },
       { href: "/pengaturan/tipe-kamar", label: "Tipe Kamar", desc: "Nama tipe dan harga dasar", icon: Layers },
       { href: "/pengaturan/fasilitas", label: "Fasilitas", desc: "Isi kamar yang bisa dipilih", icon: Sofa },
+      { href: "/pengaturan/tagihan-kost", label: "Tagihan Kost", desc: "Jatuh tempo tagihan", icon: FileClock },
     ],
   },
   {

@@ -37,3 +37,8 @@ export function receiptFolder(business: "kost" | "barber", userId: string) {
 export function tenantDocsFolder(tenantId: string) {
   return `kost/docs/${tenantId}`;
 }
+
+/** Private folder for one user's rent payment proofs: "kost/proofs/<userId>". */
+export function kostProofFolder(userId: string) {
+  return `kost/proofs/${userId}`;
+}

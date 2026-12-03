@@ -9,6 +9,7 @@ import { requireRole } from "@/lib/auth/session";
 import type { MapRoom } from "@/lib/kost";
 import { createClient } from "@/lib/supabase/server";
 import { MapLegend, RoomMap2D } from "./room-map-2d";
+import { KostTabs } from "./kost-tabs";
 import { RoomMapSwitch } from "./room-map-switch";
 
 export const metadata: Metadata = { title: "Kost · Alkhaa Group" };
@@ -39,6 +40,7 @@ export default async function KostPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <KostTabs current="/kost" />
       <PageHeader
         title="Kost"
         stats={

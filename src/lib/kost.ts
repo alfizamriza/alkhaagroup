@@ -41,3 +41,21 @@ export function roomTone(r: MapRoom): { tone: "ok" | "neutral" | "danger" | "war
   if (r.status === "terisi" && r.overdue) return { tone: "warn", label: "Terisi, ada tagihan telat" };
   return ROOM_STATUS[r.status];
 }
+
+export type InvoiceStatus = Database["public"]["Enums"]["invoice_status"];
+export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: "ok" | "neutral" | "warn" }> = {
+  lunas: { label: "Lunas", tone: "ok" },
+  sebagian: { label: "Sebagian", tone: "warn" },
+  belum_bayar: { label: "Belum bayar", tone: "neutral" },
+};
+export const INVOICE_FILTERS = [
+  { value: "belum", label: "Belum lunas" },
+  { value: "telat", label: "Telat" },
+  { value: "lunas", label: "Lunas" },
+  { value: "semua", label: "Semua" },
+] as const;
+export type InvoiceFilter = (typeof INVOICE_FILTERS)[number]["value"];
+/** Admin kost may record payments up to this many days back (RLS payments_kost_insert). */
+export const PAYMENT_DAYS_BACK = 7;
+/** Contracts ending within this many days are listed as reminders. */
+export const CONTRACT_REMINDER_DAYS = 30;

@@ -189,7 +189,8 @@ create table public.rent_payments (
   proof_path         text,
   notes              text,
   created_by         uuid default auth.uid() references public.profiles(id),
-  created_at         timestamptz not null default now()
+  created_at         timestamptz not null default now(),
+  constraint rent_payments_proof_path_chk check (proof_path is null or proof_path like 'kost/proofs/%')
 );
 
 -- ---------- Barber: layanan & tukang cukur ----------
@@ -486,6 +487,116 @@ $$;
 create trigger trg_refresh_invoice_status
   after insert or update or delete on public.rent_payments
   for each row execute function public.refresh_invoice_status();
+
+-- Status is always derived from payments, for every role: a manual write of status is overwritten.
+-- Migration: supabase/migrations/20261208_rent_invoices_payments.sql
+create or replace function public.derive_invoice_status()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_paid numeric;
+begin
+  select coalesce(sum(amount), 0) into v_paid from rent_payments where invoice_id = new.id;
+  new.status := case
+    when v_paid <= 0          then 'belum_bayar'::invoice_status
+    when v_paid >= new.amount then 'lunas'::invoice_status
+    else 'sebagian'::invoice_status
+  end;
+  return new;
+end;
+$$;
+
+create trigger trg_derive_invoice_status
+  before insert or update on public.rent_invoices
+  for each row execute function public.derive_invoice_status();
+
+-- A payment may not exceed what is left on the invoice (no credit balance); invoice row locked.
+create or replace function public.guard_rent_payment()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_amount numeric;
+  v_paid   numeric;
+begin
+  select amount into v_amount from rent_invoices where id = new.invoice_id for update;
+  if not found then
+    raise exception 'Tagihan tidak ditemukan';
+  end if;
+  select coalesce(sum(amount), 0) into v_paid
+  from rent_payments where invoice_id = new.invoice_id and id <> new.id;
+  if v_paid + new.amount > v_amount then
+    raise exception 'Jumlah pembayaran melebihi sisa tagihan';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_guard_rent_payment
+  before insert or update on public.rent_payments
+  for each row execute function public.guard_rent_payment();
+
+-- Invoices are created only here (amount = room price). Periods anchored to start_date
+-- (start + n months/years); every period starting on or before today + 7 and not after end_date;
+-- periods that ended before the tenant was entered are skipped. Idempotent.
+create or replace function public.generate_rent_invoices()
+returns int
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_due_days int  := coalesce((select (value #>> '{}')::int from app_settings where key = 'rent_due_days'), 5);
+  v_horizon  date := public.today_wib() + 7;
+  v_count    int  := 0;
+  v_rows     int;
+  v_step     interval;
+  v_n        int;
+  v_start    date;
+  v_next     date;
+  t          record;
+begin
+  if public.app_role() is null or public.app_role() not in ('super_admin', 'admin_kost') then
+    raise exception 'Tidak diizinkan' using errcode = '42501';
+  end if;
+
+  for t in
+    select tn.id, tn.room_id, tn.start_date, tn.end_date,
+           (tn.created_at at time zone 'Asia/Jakarta')::date as entered_on,
+           r.price, r.price_period
+    from tenants tn
+    join rooms r on r.id = tn.room_id
+    where tn.status = 'aktif'
+    for update of tn
+  loop
+    v_step := case when t.price_period = 'tahunan' then interval '1 year' else interval '1 month' end;
+    v_n := 0;
+    loop
+      v_start := (t.start_date + v_step * v_n)::date;
+      exit when v_start > v_horizon or (t.end_date is not null and v_start > t.end_date);
+      v_next := (t.start_date + v_step * (v_n + 1))::date;
+
+      if v_next - 1 >= t.entered_on then
+        insert into rent_invoices (tenant_id, room_id, period_start, period_end, amount, due_date, created_by)
+        values (t.id, t.room_id, v_start, v_next - 1, t.price, v_start + v_due_days, auth.uid())
+        on conflict (tenant_id, period_start) do nothing;
+        get diagnostics v_rows = row_count;
+        v_count := v_count + v_rows;
+      end if;
+
+      v_n := v_n + 1;
+      exit when v_n > 1200;  -- safety stop
+    end loop;
+  end loop;
+
+  return v_count;
+end;
+$$;
+
+revoke execute on function public.generate_rent_invoices() from public, anon;
+grant execute on function public.generate_rent_invoices() to authenticated;
 
 -- ---------- 4.4 Status kamar mengikuti penghuni ----------
 create or replace function public.sync_room_status()
@@ -1092,17 +1203,26 @@ create policy "tenants_kost_update" on public.tenants
 
 create policy "invoices_kost_select" on public.rent_invoices
   for select to authenticated using (public.app_role() = 'admin_kost');
-create policy "invoices_kost_insert" on public.rent_invoices
-  for insert to authenticated with check (public.app_role() = 'admin_kost');
-create policy "invoices_kost_update" on public.rent_invoices
-  for update to authenticated
-  using (public.app_role() = 'admin_kost') with check (public.app_role() = 'admin_kost');
+-- No insert/update policy for Admin Kost: invoices come only from generate_rent_invoices();
+-- corrections are a Super Admin task. (Migration 20261208.)
 
 create policy "payments_kost_select" on public.rent_payments
   for select to authenticated using (public.app_role() = 'admin_kost');
 create policy "payments_kost_insert" on public.rent_payments
   for insert to authenticated
-  with check (public.app_role() = 'admin_kost' and created_by = auth.uid());
+  with check (
+    public.app_role() = 'admin_kost'
+    and created_by = auth.uid()
+    and paid_at <= public.today_wib()
+    and paid_at >= public.today_wib() - 7
+    and (proof_path is null or proof_path like ('kost/proofs/' || auth.uid()::text || '/%'))
+    and exists (
+      select 1 from public.payment_methods pm
+      where pm.id = payment_method_id
+        and pm.is_active
+        and (proof_path is not null or not pm.requires_proof)
+    )
+  );
 
 -- ---------- Barber: katalog dibaca Kasir (ubah hanya Super Admin) ----------
 create policy "service_categories_read_kasir" on public.service_categories
@@ -1305,7 +1425,8 @@ insert into public.app_settings (key, value) values
   ('open_time',              to_jsonb('10:00'::text)),
   ('close_time',             to_jsonb('22:00'::text)),
   ('slot_minutes',           to_jsonb('30'::text)),
-  ('booking_max_days_ahead', to_jsonb('14'::text));
+  ('booking_max_days_ahead', to_jsonb('14'::text)),
+  ('rent_due_days',          to_jsonb('5'::text));   -- jatuh tempo tagihan kost = awal periode + N hari
 
 -- Katalog layanan TRJ Barbershop (dapat diubah Super Admin)
 insert into public.service_categories (name, sort_order) values

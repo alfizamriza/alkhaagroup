@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fieldErrorsOf, fields, type ActionState } from "@/lib/action-state";
+import type { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { isIsoDate } from "@/lib/barber-day";
 import { todayJakarta } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
-// Barber expenses: insert only (no edit/delete in the app). RLS also enforces, for the kasir:
-// barber category, own receipt folder, and a date between today and 7 days back.
-const KASIR_DAYS_BACK = 7;
+// Expenses: insert only (no edit/delete in the app). RLS also enforces, for kasir and admin kost:
+// own business and an active category of it, own receipt folder, and a date between today and 7 days back.
+const DAYS_BACK = 7;
 
 function shift(date: string, days: number) {
   const d = new Date(`${date}T12:00:00+07:00`);
@@ -26,8 +27,10 @@ const schema = z.object({
   receipt_path: z.string().trim().optional(),
 });
 
-export async function saveExpense(_p: ActionState, fd: FormData): Promise<ActionState> {
-  const profile = await requireRole("super_admin", "kasir_barber");
+const LABEL = { barber: "barber", kost: "kost" } as const;
+
+async function saveFor(business: "barber" | "kost", staffRole: Role, fd: FormData): Promise<ActionState> {
+  const profile = await requireRole("super_admin", staffRole);
   const parsed = schema.safeParse({
     category_id: fd.get("category_id") ?? "",
     amount: fd.get("amount") ?? "",
@@ -41,10 +44,10 @@ export async function saveExpense(_p: ActionState, fd: FormData): Promise<Action
 
   const today = todayJakarta();
   if (expense_date > today) return { fieldErrors: { expense_date: "Tanggal tidak boleh di masa depan." } };
-  if (profile.role === "kasir_barber" && expense_date < shift(today, -KASIR_DAYS_BACK)) {
-    return { fieldErrors: { expense_date: `Kasir hanya bisa mencatat sampai ${KASIR_DAYS_BACK} hari ke belakang.` } };
+  if (profile.role !== "super_admin" && expense_date < shift(today, -DAYS_BACK)) {
+    return { fieldErrors: { expense_date: `Hanya bisa mencatat sampai ${DAYS_BACK} hari ke belakang.` } };
   }
-  if (receipt && !new RegExp(`^barber/receipts/${profile.id}/[0-9a-f-]{36}\\.webp$`).test(receipt)) {
+  if (receipt && !new RegExp(`^${business}/receipts/${profile.id}/[0-9a-f-]{36}\\.webp$`).test(receipt)) {
     return { message: "Lokasi foto nota tidak valid. Ambil ulang fotonya." };
   }
 
@@ -53,13 +56,13 @@ export async function saveExpense(_p: ActionState, fd: FormData): Promise<Action
     .from("expense_categories")
     .select("id")
     .eq("id", category_id)
-    .eq("business", "barber")
+    .eq("business", business)
     .eq("is_active", true)
     .maybeSingle();
-  if (!cat) return { fieldErrors: { category_id: "Kategori tidak tersedia untuk barber." } };
+  if (!cat) return { fieldErrors: { category_id: `Kategori tidak tersedia untuk ${LABEL[business]}.` } };
 
   const { error } = await supabase.from("expenses").insert({
-    business: "barber",
+    business,
     category_id,
     amount,
     expense_date,
@@ -70,6 +73,14 @@ export async function saveExpense(_p: ActionState, fd: FormData): Promise<Action
     if (error.code === "42501") return { message: "Pengeluaran ditolak sistem. Periksa kategori, tanggal, dan foto nota." };
     return { message: "Gagal menyimpan pengeluaran." };
   }
-  revalidatePath("/barber/pengeluaran");
+  revalidatePath(`/${business}/pengeluaran`);
   return { ok: true, message: "Pengeluaran dicatat." };
+}
+
+export async function saveBarberExpense(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return saveFor("barber", "kasir_barber", fd);
+}
+
+export async function saveKostExpense(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return saveFor("kost", "admin_kost", fd);
 }
