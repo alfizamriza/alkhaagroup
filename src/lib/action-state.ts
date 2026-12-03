@@ -51,6 +51,45 @@ export const fields = {
               .max(9_999_999_999, { error: `${label} terlalu besar.` }),
           ),
       ),
+  /** Decimal quantity from a form ("1,5" or "1.5"), max 2 decimals. */
+  decimal: (label = "Jumlah", { min = 0, allowZero = false } = {}) =>
+    z
+      .string({ error: `${label} wajib diisi.` })
+      .trim()
+      .transform((v) => v.replace(",", "."))
+      .pipe(
+        z
+          .string()
+          .regex(/^\d+(\.\d{1,2})?$/, { error: `${label} harus angka, maksimal 2 desimal.` })
+          .transform(Number)
+          .pipe(
+            z
+              .number()
+              .min(min, { error: `${label} minimal ${min}.` })
+              .max(99_999_999, { error: `${label} terlalu besar.` })
+              .refine((n) => allowZero || n > 0, { error: `${label} harus lebih dari 0.` }),
+          ),
+      ),
+  /** Integer from a form field. */
+  int: (label: string, min: number, max: number) =>
+    z
+      .string({ error: `${label} wajib diisi.` })
+      .trim()
+      .regex(/^\d+$/, { error: `${label} harus berupa angka bulat.` })
+      .transform(Number)
+      .pipe(
+        z
+          .number()
+          .min(min, { error: `${label} minimal ${min}.` })
+          .max(max, { error: `${label} maksimal ${max}.` }),
+      ),
+  /** Checkbox: present = true. */
+  checkbox: () => z.preprocess((v) => v === "true" || v === "on", z.boolean()),
+  /** "HH:MM" 24-hour time. */
+  time: (label: string) =>
+    z
+      .string({ error: `${label} wajib diisi.` })
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: `${label} harus format JJ:MM.` }),
   uuid: (label = "Data") => z.uuid({ error: `${label} tidak valid.` }),
   bool: () => z.enum(["true", "false"]).transform((v) => v === "true"),
 };

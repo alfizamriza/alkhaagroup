@@ -9,14 +9,52 @@ import { GALLERY_BUCKET, galleryFolder } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 
 // Photos live in the public "gallery" bucket; media_files stores the PATH.
-// Allowlist of records that may have photos, who may manage them, and which page to refresh.
-// (Bagian B adds barbers here.)
+// Allowlist of records that may have photos, who may manage them, limits, and pages to refresh.
+// syncCover: copy the first photo path to a column on the record (barbers.photo_path is what
+// public_barbers / barbers_pick read). Emptied when the last photo is deleted.
+type Target = {
+  business: "kost" | "barber";
+  roles: readonly Role[];
+  max?: number;
+  syncCover?: "photo_path";
+  revalidate: (id: string) => string[];
+};
 const TARGETS = {
-  rooms: { business: "kost", roles: ["super_admin"], revalidate: (id: string) => [`/pengaturan/kamar`, `/pengaturan/kamar/${id}`] },
-} as const satisfies Record<
-  string,
-  { business: "kost" | "barber"; roles: readonly Role[]; revalidate: (id: string) => string[] }
->;
+  rooms: {
+    business: "kost",
+    roles: ["super_admin"],
+    revalidate: (id: string) => [`/pengaturan/kamar`, `/pengaturan/kamar/${id}`],
+  },
+  barbers: {
+    business: "barber",
+    roles: ["super_admin"],
+    max: 1,
+    syncCover: "photo_path",
+    revalidate: (id: string) => [`/pengaturan/tukang-cukur`, `/pengaturan/tukang-cukur/${id}`],
+  },
+} as const satisfies Record<string, Target>;
+
+async function syncCoverPath(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  refTable: PhotoTarget,
+  refId: string,
+) {
+  const target: Target = TARGETS[refTable];
+  if (!target.syncCover || refTable !== "barbers") return null;
+  const { data: first } = await supabase
+    .from("media_files")
+    .select("storage_path")
+    .eq("ref_table", refTable)
+    .eq("ref_id", refId)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  const { error } = await supabase
+    .from("barbers")
+    .update({ photo_path: first?.storage_path ?? null })
+    .eq("id", refId);
+  return error;
+}
 
 export type PhotoTarget = keyof typeof TARGETS;
 
@@ -30,7 +68,7 @@ export async function addPhoto(input: { refTable: PhotoTarget; refId: string; pa
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) return { message: "Data foto tidak valid." };
   const { refTable, refId, path } = parsed.data;
-  const target = TARGETS[refTable];
+  const target: Target = TARGETS[refTable];
   await requireRole(...target.roles);
 
   // Path must be inside this record's folder: <business>/<table>/<id>/<uuid>.webp
@@ -43,6 +81,17 @@ export async function addPhoto(input: { refTable: PhotoTarget; refId: string; pa
   const { data: owner } = await supabase.from(refTable).select("id").eq("id", refId).maybeSingle();
   if (!owner) return { message: "Data tidak ditemukan." };
 
+  if (target.max) {
+    const { count } = await supabase
+      .from("media_files")
+      .select("id", { count: "exact", head: true })
+      .eq("ref_table", refTable)
+      .eq("ref_id", refId);
+    if ((count ?? 0) >= target.max) {
+      return { message: `Maksimal ${target.max} foto. Hapus foto lama dulu.` };
+    }
+  }
+
   const { error } = await supabase.from("media_files").insert({
     business: target.business,
     kind: "foto",
@@ -52,7 +101,9 @@ export async function addPhoto(input: { refTable: PhotoTarget; refId: string; pa
   });
   if (error) return { message: "Gagal menyimpan data foto." };
 
+  const syncError = await syncCoverPath(supabase, refTable, refId);
   target.revalidate(refId).forEach((p) => revalidatePath(p));
+  if (syncError) return { ok: true, message: "Foto ditambahkan, tetapi foto profil gagal diperbarui." };
   return { ok: true, message: "Foto ditambahkan." };
 }
 
@@ -79,7 +130,10 @@ export async function deletePhoto(input: { mediaId: string }): Promise<ActionSta
   const { error } = await supabase.from("media_files").delete().eq("id", media.id);
   if (error) return { message: "File terhapus, tetapi data foto gagal dihapus." };
 
-  if (media.ref_id) target.revalidate(media.ref_id).forEach((p) => revalidatePath(p));
+  if (media.ref_id) {
+    await syncCoverPath(supabase, media.ref_table as PhotoTarget, media.ref_id);
+    target.revalidate(media.ref_id).forEach((p) => revalidatePath(p));
+  }
   return { ok: true, message: "Foto dihapus." };
 }
 

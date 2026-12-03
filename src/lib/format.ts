@@ -26,6 +26,14 @@ export function formatRupiahShort(value: number): string {
   return formatRupiah(value);
 }
 
+const qtyFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+/** Stock quantity: 1.5 -> "1,5". Accepts numeric strings (Postgres numeric). */
+export function formatQty(value: number | string | null | undefined): string {
+  const n = typeof value === "string" ? Number(value) : (value ?? 0);
+  return Number.isFinite(n) ? qtyFormatter.format(n) : "0";
+}
+
 type DateInput = Date | string | number;
 
 /** "3 Des 2026" */

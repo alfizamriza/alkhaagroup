@@ -21,6 +21,8 @@ export type FieldDef =
   | { name: string; label: string; type: "text"; placeholder?: string; hint?: string }
   | { name: string; label: string; type: "textarea"; hint?: string }
   | { name: string; label: string; type: "rupiah"; hint?: string }
+  | { name: string; label: string; type: "number"; hint?: string; placeholder?: string }
+  | { name: string; label: string; type: "checkbox"; hint?: string }
   | { name: string; label: string; type: "select"; options: { value: string; label: string }[] };
 
 export type MasterItem = {
@@ -278,6 +280,30 @@ function MasterForm({
                 aria-describedby={describedBy}
                 className="w-full rounded-input bg-bg px-4 py-3 text-sm outline-none focus:bg-surface focus:ring-2 focus:ring-ink aria-invalid:ring-2 aria-invalid:ring-danger"
               />
+            )}
+            {f.type === "number" && (
+              <Input
+                id={id}
+                name={f.name}
+                defaultValue={value}
+                inputMode="numeric"
+                placeholder={f.placeholder}
+                aria-invalid={invalid}
+                aria-describedby={describedBy}
+              />
+            )}
+            {f.type === "checkbox" && (
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                <input
+                  id={id}
+                  type="checkbox"
+                  name={f.name}
+                  value="true"
+                  defaultChecked={value === "true"}
+                  className="size-5 accent-[var(--ink)]"
+                />
+                Ya
+              </label>
             )}
             {f.type === "rupiah" && (
               <RupiahInput id={id} name={f.name} defaultValue={value} aria-invalid={invalid} aria-describedby={describedBy} />
