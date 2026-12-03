@@ -1,0 +1,109 @@
+# Rencana Build — Alkhaa Group
+
+Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum terpenuhi. Acuan: `docs/kebutuhan.md`, `supabase/schema.sql`, `CLAUDE.md`.
+
+## Tahap 0 — Fondasi
+
+- [ ] Proyek Next.js + TypeScript + Tailwind, repo git, `.gitignore` memuat `.env.local`
+- [ ] Install `@supabase/supabase-js`, `@supabase/ssr`, Zod
+- [ ] Helper Supabase: client browser, client server (cookie), client admin (server only)
+- [ ] Generate `src/types/database.ts`
+- [ ] Layout dasar, navigasi, `lib/format.ts` (rupiah, tanggal WIB)
+
+**Selesai bila:** `npm run build` lolos dan halaman awal tampil.
+
+## Tahap 1 — Login dan role
+
+- [ ] Halaman login (email + password), logout
+- [ ] Middleware: belum login diarahkan ke `/login`; akses menu dibatasi sesuai role
+- [ ] Setelah login, arahkan sesuai role (super admin → dashboard, kasir → kasir, admin kost → kost)
+- [ ] Akun nonaktif (`is_active = false`) tidak bisa masuk
+- [ ] Halaman akun (Super Admin): buat akun baru, ubah role, nonaktifkan, reset password
+
+**Selesai bila:** tiga akun uji (satu per role) hanya bisa membuka menu miliknya, dan membuka URL menu lain ditolak.
+
+## Tahap 2 — Data master (Super Admin)
+
+- [ ] Metode pembayaran, kategori pengeluaran
+- [ ] Tipe kamar, fasilitas, kamar (harga per bulan atau per tahun, fasilitas per kamar, foto)
+- [ ] Kategori layanan, layanan (harga, fleksibel, add-on, aktif)
+- [ ] Tukang cukur (foto, jenis bagi hasil, nilai, pengaturan per kategori)
+- [ ] Stok bahan: item, pergerakan masuk/keluar/koreksi, peringatan stok menipis
+- [ ] Pengaturan booking (jam buka, durasi slot, batas hari)
+
+**Selesai bila:** semua data master bisa ditambah, diubah, dan dinonaktifkan, dan data awal dari `schema.sql` tampil benar.
+
+## Tahap 3 — Kasir barber
+
+- [ ] Halaman kasir: pilih tukang cukur, tap layanan, tambah add-on, qty, ubah harga untuk layanan fleksibel, pilih metode bayar, simpan
+- [ ] Daftar transaksi hari ini dan rekap harian
+- [ ] Daftar booking: konfirmasi, tolak, selesai; booking selesai bisa dijadikan transaksi
+- [ ] Pengeluaran barber (dengan foto nota)
+- [ ] Upload foto barber
+
+**Selesai bila:** transaksi tersimpan dengan total dan komisi yang benar (uji persen, nominal per layanan, gaji tetap, dan override per kategori), dan kasir tidak bisa mengedit atau menghapusnya.
+
+## Tahap 4 — Kost
+
+- [ ] Penghuni: pilih kamar, tanggal mulai dan selesai, deposit, catatan
+- [ ] Dokumen dan foto penghuni (bucket `media`, signed URL)
+- [ ] Tagihan: buat bulanan atau tahunan sesuai periode sewa kamar
+- [ ] Pembayaran: tanggal, jumlah, metode, bukti; status tagihan berubah otomatis
+- [ ] Penanda telat (`v_rent_invoices.is_overdue`) dan tautan pengingat WhatsApp (`wa.me`)
+- [ ] Kontrak yang akan berakhir, riwayat penghuni lama
+- [ ] Pengeluaran kost, foto kost dan kamar
+
+**Selesai bila:** penghuni masuk membuat kamar `terisi`, penghuni selesai membuat kamar `kosong`, dan pembayaran sebagian atau penuh mengubah status tagihan dengan benar.
+
+## Tahap 5 — Dashboard dan laporan
+
+- [ ] Dashboard Super Admin: pemasukan, pengeluaran, laba per usaha dan gabungan, kamar terisi/kosong, tagihan belum lunas, stok menipis, grafik bulanan
+- [ ] Dashboard terbatas untuk kasir (ringkasan harian) dan admin kost
+- [ ] Laporan harian, bulanan, tahunan; laporan komisi tukang cukur; laporan tagihan kost; laba rugi
+- [ ] Export PDF dan Excel (di server)
+- [ ] Halaman log aktivitas (Super Admin)
+
+**Selesai bila:** angka dashboard cocok dengan hitungan manual dari data uji, dan file PDF/Excel terbuka dengan benar.
+
+## Tahap 6 — Booking publik
+
+- [ ] Halaman `/booking` tanpa login: pilih layanan, tukang cukur (opsional), tanggal, jam, isi nama dan nomor WhatsApp
+- [ ] Jam terisi ditampilkan lewat `booked_slots`; pengiriman lewat `create_booking`
+- [ ] Halaman sukses dan pesan error ramah (jam penuh, di luar jam buka, batas booking)
+- [ ] Perlindungan spam tambahan (misalnya Cloudflare Turnstile) dan rate limit di sisi server
+
+**Selesai bila:** pelanggan tanpa akun bisa booking, booking muncul di daftar kasir, dan akses langsung ke tabel `bookings` dari klien anonim ditolak.
+
+## Tahap 7 — PWA dan poles
+
+- [ ] Manifest, ikon, bisa dipasang di layar HP
+- [ ] Tampilan responsif di HP, tablet, dan desktop
+- [ ] State loading, kosong, dan error di semua halaman
+- [ ] Salin teks Bahasa Indonesia diperiksa
+
+**Selesai bila:** aplikasi bisa dipasang di HP dan semua alur utama nyaman dipakai satu tangan.
+
+## Tahap 8 — Uji dan rilis
+
+- [ ] Uji RLS per role (lihat daftar di bawah)
+- [ ] Deploy ke Vercel, isi environment variable, matikan pendaftaran publik di Supabase Auth
+- [ ] Aktifkan backup di Supabase
+- [ ] Demo ke klien, catat revisi
+
+### Daftar uji RLS
+
+- Kasir tidak bisa membaca tabel `barbers`, `tenants`, `rent_invoices`, `stock_items`, `activity_logs`
+- Kasir tidak bisa mengubah atau menghapus `barber_transactions` dan `transaction_items`
+- Kasir hanya melihat transaksi hari ini
+- Kasir hanya bisa mencatat pengeluaran `barber`; admin kost hanya `kost`
+- Admin kost tidak bisa membaca transaksi barber
+- Admin kost tidak bisa mengubah atau menghapus `rent_payments`
+- Klien anonim hanya bisa memakai RPC booking dan view `public_*`
+- Akun nonaktif tidak bisa membaca data apa pun
+
+## Pengembangan lanjutan (setelah rilis)
+
+- Pengingat WhatsApp otomatis
+- Data pelanggan barber dan riwayat kunjungan
+- Deposit kost: pencatatan pengembalian
+- Pengurangan stok otomatis per layanan

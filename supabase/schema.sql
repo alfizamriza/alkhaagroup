@@ -1,0 +1,1019 @@
+-- =====================================================================
+-- ALKHAA GROUP - Skema Database Supabase (PostgreSQL)
+-- Sistem pembukuan Kost + Barbershop | v1.0
+--
+-- Cara pakai:
+--   1. Buka Supabase > SQL Editor > New query
+--   2. Tempel seluruh file ini, lalu Run (cukup SEKALI pada project baru)
+--   3. Buat user pertama lewat Authentication > Users, lalu jalankan
+--      perintah "Bootstrap Super Admin" di bagian paling bawah
+--   4. Matikan pendaftaran publik: Authentication > Providers > Email >
+--      nonaktifkan "Allow new users to sign up"
+--
+-- Isi:
+--   1. Tipe enum
+--   2. Fungsi bantu
+--   3. Tabel
+--   4. Trigger (komisi, total, status tagihan, status kamar, stok, log)
+--   5. Fungsi booking publik (tanpa login)
+--   6. View (laporan + data publik)
+--   7. Row Level Security per role
+--   8. Storage bucket + policy
+--   9. Data awal (katalog TRJ, metode bayar, kategori)
+-- =====================================================================
+
+
+-- =====================================================================
+-- 1. TIPE ENUM
+-- =====================================================================
+create type public.user_role      as enum ('super_admin', 'kasir_barber', 'admin_kost');
+create type public.business_type  as enum ('kost', 'barber');
+create type public.room_status    as enum ('kosong', 'terisi', 'perbaikan');
+create type public.rent_period    as enum ('bulanan', 'tahunan');
+create type public.tenant_status  as enum ('aktif', 'selesai');
+create type public.invoice_status as enum ('belum_bayar', 'sebagian', 'lunas');
+create type public.commission_type as enum ('persen', 'nominal_per_layanan', 'gaji_tetap');
+create type public.booking_status as enum ('menunggu', 'dikonfirmasi', 'ditolak', 'selesai', 'batal');
+create type public.stock_movement_type as enum ('masuk', 'keluar', 'koreksi');
+create type public.media_kind     as enum ('foto', 'dokumen');
+
+
+-- =====================================================================
+-- 2. FUNGSI BANTU
+-- =====================================================================
+
+-- Role user yang sedang login (null jika tidak login / akun nonaktif)
+create or replace function public.app_role()
+returns public.user_role
+language plpgsql stable security definer
+set search_path = public
+as $$
+begin
+  return (select role from public.profiles where id = auth.uid() and is_active);
+end;
+$$;
+
+-- Isi kolom updated_at otomatis
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- Tanggal hari ini (zona waktu Aceh/Jakarta)
+create or replace function public.today_wib()
+returns date
+language sql stable
+as $$
+  select (now() at time zone 'Asia/Jakarta')::date
+$$;
+
+
+-- =====================================================================
+-- 3. TABEL
+-- =====================================================================
+
+-- ---------- Pengguna ----------
+create table public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  full_name   text not null,
+  role        public.user_role not null,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+
+-- ---------- Master umum ----------
+create table public.payment_methods (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null unique,
+  is_active  boolean not null default true
+);
+
+create table public.expense_categories (
+  id         uuid primary key default gen_random_uuid(),
+  business   public.business_type not null,
+  name       text not null,
+  is_active  boolean not null default true,
+  unique (business, name)
+);
+
+create table public.app_settings (
+  key    text primary key,
+  value  jsonb not null
+);
+
+-- ---------- Kost: kamar ----------
+create table public.room_types (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null unique,
+  description text,
+  base_price  numeric(12,2) not null default 0 check (base_price >= 0),
+  base_period public.rent_period not null default 'bulanan',
+  is_active   boolean not null default true
+);
+
+create table public.facilities (
+  id    uuid primary key default gen_random_uuid(),
+  name  text not null unique
+);
+
+create table public.rooms (
+  id            uuid primary key default gen_random_uuid(),
+  room_number   text not null unique,
+  floor         int not null default 1 check (floor >= 1),   -- lantai (untuk denah)
+  sort_order    int not null default 0,                      -- urutan tampil di denah
+  room_type_id  uuid references public.room_types(id) on delete set null,
+  price         numeric(12,2) not null check (price >= 0),
+  price_period  public.rent_period not null default 'bulanan',
+  status        public.room_status not null default 'kosong',
+  description   text,
+  is_active     boolean not null default true,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+create table public.room_facilities (
+  room_id      uuid not null references public.rooms(id) on delete cascade,
+  facility_id  uuid not null references public.facilities(id) on delete cascade,
+  primary key (room_id, facility_id)
+);
+
+-- ---------- Kost: penghuni, tagihan, pembayaran ----------
+create table public.tenants (
+  id          uuid primary key default gen_random_uuid(),
+  full_name   text not null,
+  phone       text,
+  room_id     uuid not null references public.rooms(id),
+  start_date  date not null,
+  end_date    date,
+  deposit     numeric(12,2) not null default 0 check (deposit >= 0),
+  status      public.tenant_status not null default 'aktif',
+  notes       text,
+  created_by  uuid default auth.uid() references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  check (end_date is null or end_date >= start_date)
+);
+-- Satu kamar hanya boleh punya satu penghuni aktif
+create unique index tenants_one_active_per_room
+  on public.tenants (room_id) where status = 'aktif';
+
+create table public.rent_invoices (
+  id            uuid primary key default gen_random_uuid(),
+  tenant_id     uuid not null references public.tenants(id) on delete cascade,
+  room_id       uuid not null references public.rooms(id),
+  period_start  date not null,
+  period_end    date not null,
+  amount        numeric(12,2) not null check (amount >= 0),
+  due_date      date not null,
+  status        public.invoice_status not null default 'belum_bayar',
+  notes         text,
+  created_by    uuid default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  unique (tenant_id, period_start),
+  check (period_end >= period_start)
+);
+
+create table public.rent_payments (
+  id                 uuid primary key default gen_random_uuid(),
+  invoice_id         uuid not null references public.rent_invoices(id) on delete cascade,
+  paid_at            date not null default public.today_wib(),
+  amount             numeric(12,2) not null check (amount > 0),
+  payment_method_id  uuid references public.payment_methods(id),
+  proof_path         text,
+  notes              text,
+  created_by         uuid default auth.uid() references public.profiles(id),
+  created_at         timestamptz not null default now()
+);
+
+-- ---------- Barber: layanan & tukang cukur ----------
+create table public.service_categories (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null unique,
+  sort_order  int not null default 0
+);
+
+create table public.services (
+  id                 uuid primary key default gen_random_uuid(),
+  category_id        uuid not null references public.service_categories(id),
+  name               text not null,
+  description        text,
+  price              numeric(12,2) not null check (price >= 0),
+  is_flexible_price  boolean not null default false,  -- kasir boleh ubah harga (mis. Hair Coloring)
+  is_addon           boolean not null default false,  -- layanan tambahan (add-on)
+  is_active          boolean not null default true,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
+  unique (category_id, name)
+);
+
+create table public.barbers (
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null,
+  phone            text,
+  photo_path       text,
+  commission_type  public.commission_type not null default 'persen',
+  commission_value numeric(12,2) not null default 0 check (commission_value >= 0),
+  is_active        boolean not null default true,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+-- Bagi hasil khusus per kategori layanan (opsional, menimpa pengaturan default tukang cukur)
+create table public.barber_category_commissions (
+  barber_id        uuid not null references public.barbers(id) on delete cascade,
+  category_id      uuid not null references public.service_categories(id) on delete cascade,
+  commission_type  public.commission_type not null,
+  commission_value numeric(12,2) not null default 0 check (commission_value >= 0),
+  primary key (barber_id, category_id)
+);
+
+-- ---------- Barber: booking (diisi pelanggan tanpa login) ----------
+create table public.bookings (
+  id              uuid primary key default gen_random_uuid(),
+  customer_name   text not null,
+  customer_phone  text not null,
+  service_id      uuid not null references public.services(id),
+  barber_id       uuid references public.barbers(id),
+  booking_date    date not null,
+  booking_time    time not null,
+  status          public.booking_status not null default 'menunggu',
+  notes           text,
+  transaction_id  uuid,  -- diisi saat booking dijadikan transaksi kasir
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index bookings_date_idx on public.bookings (booking_date, booking_time);
+create index bookings_phone_idx on public.bookings (customer_phone, status);
+
+-- ---------- Barber: transaksi kasir ----------
+create table public.barber_transactions (
+  id                 uuid primary key default gen_random_uuid(),
+  trx_at             timestamptz not null default now(),
+  barber_id          uuid not null references public.barbers(id),
+  payment_method_id  uuid references public.payment_methods(id),
+  customer_name      text,
+  total              numeric(12,2) not null default 0,  -- dihitung otomatis dari item
+  booking_id         uuid references public.bookings(id),
+  notes              text,
+  created_by         uuid not null default auth.uid() references public.profiles(id),
+  created_at         timestamptz not null default now()
+);
+create index barber_trx_at_idx on public.barber_transactions (trx_at);
+create index barber_trx_barber_idx on public.barber_transactions (barber_id, trx_at);
+
+alter table public.bookings
+  add constraint bookings_transaction_fk
+  foreign key (transaction_id) references public.barber_transactions(id) on delete set null;
+
+create table public.transaction_items (
+  id                 uuid primary key default gen_random_uuid(),
+  transaction_id     uuid not null references public.barber_transactions(id) on delete cascade,
+  service_id         uuid not null references public.services(id),
+  service_name       text,                                   -- snapshot, diisi trigger
+  price              numeric(12,2),                          -- harga satuan; diisi/dikunci trigger
+  qty                int not null default 1 check (qty > 0),
+  commission_amount  numeric(12,2) not null default 0        -- dihitung trigger
+);
+create index transaction_items_trx_idx on public.transaction_items (transaction_id);
+
+-- ---------- Stok bahan (dikelola Super Admin) ----------
+create table public.stock_items (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null unique,
+  unit          text not null default 'pcs',
+  quantity      numeric(12,2) not null default 0,
+  min_quantity  numeric(12,2) not null default 0,
+  is_active     boolean not null default true
+);
+
+create table public.stock_movements (
+  id             uuid primary key default gen_random_uuid(),
+  item_id        uuid not null references public.stock_items(id) on delete cascade,
+  movement_type  public.stock_movement_type not null,
+  qty            numeric(12,2) not null check (qty <> 0),  -- koreksi: selisih (+/-)
+  notes          text,
+  created_by     uuid default auth.uid() references public.profiles(id),
+  created_at     timestamptz not null default now()
+);
+
+-- ---------- Pengeluaran ----------
+create table public.expenses (
+  id            uuid primary key default gen_random_uuid(),
+  business      public.business_type not null,
+  category_id   uuid references public.expense_categories(id),
+  amount        numeric(12,2) not null check (amount > 0),
+  expense_date  date not null default public.today_wib(),
+  description   text,
+  receipt_path  text,
+  created_by    uuid not null default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now()
+);
+create index expenses_date_idx on public.expenses (business, expense_date);
+
+-- ---------- Foto & dokumen ----------
+-- ref_table/ref_id menunjuk ke objek terkait (mis. 'tenants', 'rooms', 'barbers').
+-- ref_id boleh kosong untuk foto galeri umum usaha.
+create table public.media_files (
+  id            uuid primary key default gen_random_uuid(),
+  business      public.business_type not null,
+  kind          public.media_kind not null default 'foto',
+  ref_table     text,
+  ref_id        uuid,
+  storage_path  text not null,
+  caption       text,
+  uploaded_by   uuid not null default auth.uid() references public.profiles(id),
+  created_at    timestamptz not null default now()
+);
+create index media_files_ref_idx on public.media_files (ref_table, ref_id);
+
+-- ---------- Log aktivitas ----------
+create table public.activity_logs (
+  id          bigint generated always as identity primary key,
+  user_id     uuid,
+  action      text not null,          -- INSERT / UPDATE / DELETE
+  table_name  text not null,
+  record_id   text,
+  old_data    jsonb,
+  new_data    jsonb,
+  created_at  timestamptz not null default now()
+);
+create index activity_logs_created_idx on public.activity_logs (created_at desc);
+
+-- Trigger updated_at
+create trigger trg_rooms_updated     before update on public.rooms     for each row execute function public.set_updated_at();
+create trigger trg_tenants_updated   before update on public.tenants   for each row execute function public.set_updated_at();
+create trigger trg_services_updated  before update on public.services  for each row execute function public.set_updated_at();
+create trigger trg_barbers_updated   before update on public.barbers   for each row execute function public.set_updated_at();
+create trigger trg_bookings_updated  before update on public.bookings  for each row execute function public.set_updated_at();
+
+
+-- =====================================================================
+-- 4. TRIGGER BISNIS
+-- =====================================================================
+
+-- ---------- 4.1 Item transaksi: snapshot nama, kunci harga, hitung komisi ----------
+create or replace function public.prepare_transaction_item()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_service   public.services%rowtype;
+  v_barber_id uuid;
+  v_type      public.commission_type;
+  v_value     numeric;
+begin
+  select * into v_service from services where id = new.service_id;
+  if not found then
+    raise exception 'Layanan tidak ditemukan';
+  end if;
+
+  new.service_name := v_service.name;
+
+  -- Harga hanya boleh diubah kasir jika layanan bertanda harga fleksibel
+  if v_service.is_flexible_price then
+    new.price := coalesce(new.price, v_service.price);
+  else
+    new.price := v_service.price;
+  end if;
+
+  select barber_id into v_barber_id
+  from barber_transactions where id = new.transaction_id;
+
+  -- Bagi hasil: pengaturan per kategori menimpa pengaturan default tukang cukur
+  select c.commission_type, c.commission_value into v_type, v_value
+  from barber_category_commissions c
+  where c.barber_id = v_barber_id and c.category_id = v_service.category_id;
+
+  if not found then
+    select b.commission_type, b.commission_value into v_type, v_value
+    from barbers b where b.id = v_barber_id;
+  end if;
+
+  new.commission_amount := case v_type
+    when 'persen'              then round(new.price * new.qty * v_value / 100, 2)
+    when 'nominal_per_layanan' then round(v_value * new.qty, 2)
+    else 0   -- gaji_tetap: tidak ada komisi per transaksi
+  end;
+
+  return new;
+end;
+$$;
+
+create trigger trg_prepare_transaction_item
+  before insert or update on public.transaction_items
+  for each row execute function public.prepare_transaction_item();
+
+-- ---------- 4.2 Total transaksi dihitung ulang dari item ----------
+create or replace function public.refresh_transaction_total()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  v_id := case when tg_op = 'DELETE' then old.transaction_id else new.transaction_id end;
+  update barber_transactions
+  set total = coalesce((select sum(price * qty) from transaction_items where transaction_id = v_id), 0)
+  where id = v_id;
+  return null;
+end;
+$$;
+
+create trigger trg_refresh_transaction_total
+  after insert or update or delete on public.transaction_items
+  for each row execute function public.refresh_transaction_total();
+
+-- ---------- 4.3 Status tagihan kost mengikuti total pembayaran ----------
+create or replace function public.refresh_invoice_status()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_id    uuid;
+  v_paid  numeric;
+  v_total numeric;
+begin
+  v_id := case when tg_op = 'DELETE' then old.invoice_id else new.invoice_id end;
+  select coalesce(sum(amount), 0) into v_paid from rent_payments where invoice_id = v_id;
+  select amount into v_total from rent_invoices where id = v_id;
+
+  update rent_invoices
+  set status = case
+    when v_paid <= 0       then 'belum_bayar'::invoice_status
+    when v_paid >= v_total then 'lunas'::invoice_status
+    else 'sebagian'::invoice_status
+  end
+  where id = v_id;
+  return null;
+end;
+$$;
+
+create trigger trg_refresh_invoice_status
+  after insert or update or delete on public.rent_payments
+  for each row execute function public.refresh_invoice_status();
+
+-- ---------- 4.4 Status kamar mengikuti penghuni ----------
+create or replace function public.sync_room_status()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if tg_op in ('UPDATE', 'DELETE') then
+    if not exists (select 1 from tenants where room_id = old.room_id and status = 'aktif') then
+      update rooms set status = 'kosong'
+      where id = old.room_id and status = 'terisi';
+    end if;
+  end if;
+
+  if tg_op in ('INSERT', 'UPDATE') then
+    if new.status = 'aktif' then
+      update rooms set status = 'terisi' where id = new.room_id;
+    end if;
+  end if;
+
+  return null;
+end;
+$$;
+
+create trigger trg_sync_room_status
+  after insert or update or delete on public.tenants
+  for each row execute function public.sync_room_status();
+
+-- ---------- 4.5 Stok bertambah/berkurang sesuai pergerakan ----------
+create or replace function public.apply_stock_movement()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  update stock_items
+  set quantity = quantity + case new.movement_type
+    when 'masuk'  then new.qty
+    when 'keluar' then -new.qty
+    else new.qty   -- koreksi: qty = selisih bertanda
+  end
+  where id = new.item_id;
+  return new;
+end;
+$$;
+
+create trigger trg_apply_stock_movement
+  after insert on public.stock_movements
+  for each row execute function public.apply_stock_movement();
+
+-- ---------- 4.6 Log aktivitas ----------
+create or replace function public.log_changes()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_row jsonb;
+begin
+  v_row := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  insert into activity_logs (user_id, action, table_name, record_id, old_data, new_data)
+  values (
+    auth.uid(),
+    tg_op,
+    tg_table_name,
+    v_row ->> 'id',
+    case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) end,
+    case when tg_op in ('INSERT', 'UPDATE') then to_jsonb(new) end
+  );
+  return null;
+end;
+$$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'profiles', 'payment_methods', 'expense_categories', 'room_types', 'rooms',
+    'tenants', 'rent_invoices', 'rent_payments', 'service_categories', 'services',
+    'barbers', 'barber_category_commissions', 'bookings', 'barber_transactions',
+    'transaction_items', 'stock_items', 'stock_movements', 'expenses', 'media_files'
+  ]
+  loop
+    execute format(
+      'create trigger trg_log_%1$s after insert or update or delete on public.%1$I
+       for each row execute function public.log_changes()', t);
+  end loop;
+end;
+$$;
+
+
+-- =====================================================================
+-- 5. FUNGSI BOOKING PUBLIK (pelanggan tanpa login)
+--    Pelanggan TIDAK diberi akses langsung ke tabel. Semua lewat fungsi ini.
+-- =====================================================================
+
+-- Konfigurasi booking (jam buka, durasi slot)
+create or replace function public.booking_config()
+returns jsonb
+language sql stable security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'open_time',    (select value #>> '{}' from app_settings where key = 'open_time'),
+    'close_time',   (select value #>> '{}' from app_settings where key = 'close_time'),
+    'slot_minutes', (select (value #>> '{}')::int from app_settings where key = 'slot_minutes'),
+    'max_days_ahead', (select (value #>> '{}')::int from app_settings where key = 'booking_max_days_ahead')
+  )
+$$;
+
+-- Jam yang sudah terisi pada tanggal tertentu
+-- p_barber null = semua tukang cukur
+create or replace function public.booked_slots(p_date date, p_barber uuid default null)
+returns setof time
+language sql stable security definer
+set search_path = public
+as $$
+  select booking_time
+  from bookings
+  where booking_date = p_date
+    and status in ('menunggu', 'dikonfirmasi')
+    and (p_barber is null or barber_id = p_barber)
+$$;
+
+-- Buat booking baru
+create or replace function public.create_booking(
+  p_name    text,
+  p_phone   text,
+  p_service uuid,
+  p_barber  uuid,
+  p_date    date,
+  p_time    time,
+  p_notes   text default null
+)
+returns uuid
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_phone   text := regexp_replace(coalesce(p_phone, ''), '[\s\-]', '', 'g');
+  v_open    time;
+  v_close   time;
+  v_maxdays int;
+  v_id      uuid;
+begin
+  v_open    := (select (value #>> '{}')::time from app_settings where key = 'open_time');
+  v_close   := (select (value #>> '{}')::time from app_settings where key = 'close_time');
+  v_maxdays := coalesce((select (value #>> '{}')::int from app_settings where key = 'booking_max_days_ahead'), 30);
+
+  if length(trim(coalesce(p_name, ''))) < 2 or length(p_name) > 80 then
+    raise exception 'Nama tidak valid';
+  end if;
+  if v_phone !~ '^\+?[0-9]{8,15}$' then
+    raise exception 'Nomor WhatsApp tidak valid';
+  end if;
+  if not exists (select 1 from services where id = p_service and is_active and not is_addon) then
+    raise exception 'Layanan tidak tersedia';
+  end if;
+  if p_barber is not null and not exists (select 1 from barbers where id = p_barber and is_active) then
+    raise exception 'Tukang cukur tidak tersedia';
+  end if;
+  if p_date < public.today_wib() or p_date > public.today_wib() + v_maxdays then
+    raise exception 'Tanggal booking di luar rentang yang diperbolehkan';
+  end if;
+  if p_date = public.today_wib() and p_time <= (now() at time zone 'Asia/Jakarta')::time then
+    raise exception 'Jam booking sudah lewat';
+  end if;
+  if p_time < v_open or p_time >= v_close then
+    raise exception 'Jam booking di luar jam buka';
+  end if;
+  if length(coalesce(p_notes, '')) > 300 then
+    raise exception 'Catatan terlalu panjang';
+  end if;
+
+  -- Batas anti-spam: maksimal 3 booking aktif per nomor
+  if (select count(*) from bookings
+      where customer_phone = v_phone and status in ('menunggu', 'dikonfirmasi')) >= 3 then
+    raise exception 'Batas booking aktif untuk nomor ini sudah tercapai';
+  end if;
+
+  -- Slot tidak boleh bentrok untuk tukang cukur yang sama
+  if p_barber is not null and exists (
+    select 1 from bookings
+    where barber_id = p_barber and booking_date = p_date and booking_time = p_time
+      and status in ('menunggu', 'dikonfirmasi')
+  ) then
+    raise exception 'Jam tersebut sudah dibooking';
+  end if;
+
+  insert into bookings (customer_name, customer_phone, service_id, barber_id,
+                        booking_date, booking_time, notes)
+  values (trim(p_name), v_phone, p_service, p_barber, p_date, p_time, nullif(trim(p_notes), ''))
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.create_booking(text, text, uuid, uuid, date, time, text) from public;
+revoke all on function public.booked_slots(date, uuid) from public;
+revoke all on function public.booking_config() from public;
+grant execute on function public.create_booking(text, text, uuid, uuid, date, time, text) to anon, authenticated;
+grant execute on function public.booked_slots(date, uuid) to anon, authenticated;
+grant execute on function public.booking_config() to anon, authenticated;
+
+
+-- =====================================================================
+-- 6. VIEW
+-- =====================================================================
+
+-- ---------- 6.1 Data publik untuk halaman booking (tanpa komisi/data internal) ----------
+create view public.public_service_categories as
+  select id, name, sort_order from public.service_categories;
+
+create view public.public_services as
+  select id, category_id, name, description, price, is_flexible_price
+  from public.services
+  where is_active and not is_addon;
+
+create view public.public_barbers as
+  select id, name, photo_path from public.barbers where is_active;
+
+grant select on public.public_service_categories, public.public_services, public.public_barbers
+  to anon, authenticated;
+
+-- ---------- 6.2 Daftar tukang cukur untuk kasir (tanpa kolom komisi) ----------
+create view public.barbers_pick as
+  select id, name, photo_path, is_active
+  from public.barbers
+  where public.app_role() in ('super_admin', 'kasir_barber');
+
+grant select on public.barbers_pick to authenticated;
+
+-- ---------- 6.3 Laporan (mengikuti RLS pemanggil: security_invoker) ----------
+-- Tagihan kost + sisa tagihan + penanda telat
+create view public.v_rent_invoices
+with (security_invoker = true) as
+  select
+    i.id, i.tenant_id, t.full_name as tenant_name, i.room_id, r.room_number,
+    i.period_start, i.period_end, i.amount, i.due_date, i.status,
+    coalesce(p.paid, 0)               as paid_amount,
+    i.amount - coalesce(p.paid, 0)    as remaining_amount,
+    (i.status <> 'lunas' and i.due_date < public.today_wib()) as is_overdue
+  from public.rent_invoices i
+  join public.tenants t on t.id = i.tenant_id
+  join public.rooms   r on r.id = i.room_id
+  left join (
+    select invoice_id, sum(amount) as paid from public.rent_payments group by invoice_id
+  ) p on p.invoice_id = i.id;
+
+-- Rekap komisi per tukang cukur per hari
+create view public.v_barber_daily
+with (security_invoker = true) as
+  select
+    (t.trx_at at time zone 'Asia/Jakarta')::date as trx_date,
+    t.barber_id,
+    b.name as barber_name,
+    count(distinct t.id)       as jumlah_transaksi,
+    sum(i.price * i.qty)       as pendapatan,
+    sum(i.commission_amount)   as komisi
+  from public.barber_transactions t
+  join public.transaction_items i on i.transaction_id = t.id
+  join public.barbers b on b.id = t.barber_id
+  group by 1, t.barber_id, b.name;
+
+-- Ringkasan bulanan: pemasukan, pengeluaran, laba per usaha
+create view public.v_monthly_summary
+with (security_invoker = true) as
+  with income as (
+    select 'barber'::public.business_type as business,
+           date_trunc('month', trx_at at time zone 'Asia/Jakarta')::date as month,
+           sum(total) as amount
+    from public.barber_transactions group by 2
+    union all
+    select 'kost'::public.business_type,
+           date_trunc('month', paid_at)::date,
+           sum(amount)
+    from public.rent_payments group by 2
+  ),
+  spend as (
+    select business, date_trunc('month', expense_date)::date as month, sum(amount) as amount
+    from public.expenses group by 1, 2
+  )
+  select
+    coalesce(i.business, s.business) as business,
+    coalesce(i.month, s.month)       as month,
+    coalesce(i.amount, 0)            as pemasukan,
+    coalesce(s.amount, 0)            as pengeluaran,
+    coalesce(i.amount, 0) - coalesce(s.amount, 0) as laba
+  from income i
+  full join spend s on s.business = i.business and s.month = i.month;
+
+-- Stok di bawah batas minimum
+create view public.v_low_stock
+with (security_invoker = true) as
+  select id, name, unit, quantity, min_quantity
+  from public.stock_items
+  where is_active and quantity <= min_quantity;
+
+
+-- Denah kost: kamar + penghuni aktif + penanda tagihan telat
+create view public.v_room_map
+with (security_invoker = true) as
+  select
+    r.id, r.room_number, r.floor, r.sort_order, r.status,
+    r.price, r.price_period, rt.name as room_type,
+    t.id as tenant_id, t.full_name as tenant_name, t.end_date,
+    coalesce(o.overdue, false) as has_overdue
+  from public.rooms r
+  left join public.room_types rt on rt.id = r.room_type_id
+  left join public.tenants t on t.room_id = r.id and t.status = 'aktif'
+  left join lateral (
+    select true as overdue
+    from public.rent_invoices i
+    where i.tenant_id = t.id and i.status <> 'lunas' and i.due_date < public.today_wib()
+    limit 1
+  ) o on true
+  where r.is_active;
+
+
+-- =====================================================================
+-- 7. ROW LEVEL SECURITY
+-- =====================================================================
+
+-- Aktifkan RLS di semua tabel + Super Admin boleh semuanya
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'profiles', 'payment_methods', 'expense_categories', 'app_settings',
+    'room_types', 'facilities', 'rooms', 'room_facilities',
+    'tenants', 'rent_invoices', 'rent_payments',
+    'service_categories', 'services', 'barbers', 'barber_category_commissions',
+    'bookings', 'barber_transactions', 'transaction_items',
+    'stock_items', 'stock_movements', 'expenses', 'media_files', 'activity_logs'
+  ]
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format(
+      'create policy "super_admin_all" on public.%I for all to authenticated
+       using (public.app_role() = ''super_admin'')
+       with check (public.app_role() = ''super_admin'')', t);
+  end loop;
+end;
+$$;
+
+-- ---------- profiles: user boleh lihat profil sendiri ----------
+create policy "profiles_select_self" on public.profiles
+  for select to authenticated using (id = auth.uid());
+
+-- ---------- Master umum: semua role aktif boleh membaca ----------
+create policy "payment_methods_read" on public.payment_methods
+  for select to authenticated using (public.app_role() is not null);
+create policy "expense_categories_read" on public.expense_categories
+  for select to authenticated using (public.app_role() is not null);
+create policy "app_settings_read" on public.app_settings
+  for select to authenticated using (public.app_role() is not null);
+
+-- ---------- Kost: master kamar dibaca Admin Kost (ubah hanya Super Admin) ----------
+create policy "room_types_read_kost" on public.room_types
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "facilities_read_kost" on public.facilities
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "rooms_read_kost" on public.rooms
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "room_facilities_read_kost" on public.room_facilities
+  for select to authenticated using (public.app_role() = 'admin_kost');
+
+-- ---------- Kost: penghuni, tagihan, pembayaran (Admin Kost) ----------
+-- Edit/hapus pembayaran hanya Super Admin; Admin Kost cukup mencatat.
+create policy "tenants_kost_select" on public.tenants
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "tenants_kost_insert" on public.tenants
+  for insert to authenticated with check (public.app_role() = 'admin_kost');
+create policy "tenants_kost_update" on public.tenants
+  for update to authenticated
+  using (public.app_role() = 'admin_kost') with check (public.app_role() = 'admin_kost');
+
+create policy "invoices_kost_select" on public.rent_invoices
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "invoices_kost_insert" on public.rent_invoices
+  for insert to authenticated with check (public.app_role() = 'admin_kost');
+create policy "invoices_kost_update" on public.rent_invoices
+  for update to authenticated
+  using (public.app_role() = 'admin_kost') with check (public.app_role() = 'admin_kost');
+
+create policy "payments_kost_select" on public.rent_payments
+  for select to authenticated using (public.app_role() = 'admin_kost');
+create policy "payments_kost_insert" on public.rent_payments
+  for insert to authenticated
+  with check (public.app_role() = 'admin_kost' and created_by = auth.uid());
+
+-- ---------- Barber: katalog dibaca Kasir (ubah hanya Super Admin) ----------
+create policy "service_categories_read_kasir" on public.service_categories
+  for select to authenticated using (public.app_role() = 'kasir_barber');
+create policy "services_read_kasir" on public.services
+  for select to authenticated using (public.app_role() = 'kasir_barber');
+-- Tabel barbers (berisi komisi) TIDAK dibuka untuk kasir; kasir memakai view barbers_pick.
+
+-- ---------- Barber: transaksi (Kasir hanya hari ini, tidak bisa edit/hapus) ----------
+create policy "barber_trx_kasir_select" on public.barber_transactions
+  for select to authenticated
+  using (
+    public.app_role() = 'kasir_barber'
+    and (trx_at at time zone 'Asia/Jakarta')::date = public.today_wib()
+  );
+create policy "barber_trx_kasir_insert" on public.barber_transactions
+  for insert to authenticated
+  with check (public.app_role() = 'kasir_barber' and created_by = auth.uid());
+
+create policy "trx_items_kasir_select" on public.transaction_items
+  for select to authenticated
+  using (
+    public.app_role() = 'kasir_barber'
+    and exists (select 1 from public.barber_transactions t where t.id = transaction_id)
+  );
+create policy "trx_items_kasir_insert" on public.transaction_items
+  for insert to authenticated
+  with check (
+    public.app_role() = 'kasir_barber'
+    and exists (select 1 from public.barber_transactions t where t.id = transaction_id)
+  );
+
+-- ---------- Barber: booking dikelola Kasir (insert hanya lewat create_booking) ----------
+create policy "bookings_kasir_select" on public.bookings
+  for select to authenticated using (public.app_role() = 'kasir_barber');
+create policy "bookings_kasir_update" on public.bookings
+  for update to authenticated
+  using (public.app_role() = 'kasir_barber') with check (public.app_role() = 'kasir_barber');
+
+-- ---------- Pengeluaran: per usaha sesuai role ----------
+create policy "expenses_kasir_select" on public.expenses
+  for select to authenticated
+  using (public.app_role() = 'kasir_barber' and business = 'barber');
+create policy "expenses_kasir_insert" on public.expenses
+  for insert to authenticated
+  with check (public.app_role() = 'kasir_barber' and business = 'barber' and created_by = auth.uid());
+
+create policy "expenses_kost_select" on public.expenses
+  for select to authenticated
+  using (public.app_role() = 'admin_kost' and business = 'kost');
+create policy "expenses_kost_insert" on public.expenses
+  for insert to authenticated
+  with check (public.app_role() = 'admin_kost' and business = 'kost' and created_by = auth.uid());
+
+-- ---------- Foto & dokumen: per usaha sesuai role ----------
+create policy "media_kasir_select" on public.media_files
+  for select to authenticated
+  using (public.app_role() = 'kasir_barber' and business = 'barber');
+create policy "media_kasir_insert" on public.media_files
+  for insert to authenticated
+  with check (public.app_role() = 'kasir_barber' and business = 'barber' and uploaded_by = auth.uid());
+
+create policy "media_kost_select" on public.media_files
+  for select to authenticated
+  using (public.app_role() = 'admin_kost' and business = 'kost');
+create policy "media_kost_insert" on public.media_files
+  for insert to authenticated
+  with check (public.app_role() = 'admin_kost' and business = 'kost' and uploaded_by = auth.uid());
+
+-- stock_items, stock_movements, activity_logs, profiles(lain), barbers: hanya Super Admin.
+
+
+-- =====================================================================
+-- 8. STORAGE
+--    media   = privat (KTP, perjanjian, bukti bayar, nota)
+--    gallery = publik (foto kost, kamar, barber, tukang cukur)
+-- =====================================================================
+insert into storage.buckets (id, name, public)
+values ('media', 'media', false), ('gallery', 'gallery', true)
+on conflict (id) do nothing;
+
+create policy "media_read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'media' and public.app_role() is not null);
+create policy "media_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'media' and public.app_role() is not null);
+create policy "media_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'media' and public.app_role() = 'super_admin');
+
+create policy "gallery_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'gallery' and public.app_role() is not null);
+create policy "gallery_update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'gallery' and public.app_role() = 'super_admin');
+create policy "gallery_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'gallery' and public.app_role() = 'super_admin');
+
+
+-- =====================================================================
+-- 9. DATA AWAL
+-- =====================================================================
+
+-- Metode pembayaran
+insert into public.payment_methods (name) values
+  ('Tunai'), ('Transfer Bank'), ('QRIS');
+
+-- Kategori pengeluaran
+insert into public.expense_categories (business, name) values
+  ('kost',   'Listrik'),
+  ('kost',   'Air'),
+  ('kost',   'Kebersihan'),
+  ('kost',   'Perawatan & Perbaikan'),
+  ('kost',   'Lainnya'),
+  ('barber', 'Belanja Bahan'),
+  ('barber', 'Perawatan Alat'),
+  ('barber', 'Listrik & Air'),
+  ('barber', 'Gaji / Bonus'),
+  ('barber', 'Lainnya');
+
+-- Pengaturan booking (jam buka sesuai poster TRJ: 10.00 - 22.00 WIB)
+insert into public.app_settings (key, value) values
+  ('open_time',              to_jsonb('10:00'::text)),
+  ('close_time',             to_jsonb('22:00'::text)),
+  ('slot_minutes',           to_jsonb('30'::text)),
+  ('booking_max_days_ahead', to_jsonb('14'::text));
+
+-- Katalog layanan TRJ Barbershop (dapat diubah Super Admin)
+insert into public.service_categories (name, sort_order) values
+  ('Haircut', 1), ('Combo Deals', 2), ('Treatment', 3), ('Additional Services', 4);
+
+insert into public.services (category_id, name, description, price, is_flexible_price, is_addon)
+select c.id, s.name, s.description, s.price, s.flex, s.addon
+from (values
+  ('Haircut',  'TRJ Cut',              'Hair Cut, Wash, Liquid, Vitamin, Styling', 60000,  false, false),
+  ('Haircut',  'TRJ Gentleman',        'Hair Cut, Wash, Scalp, Styling',           80000,  false, false),
+  ('Haircut',  'TRJ Kids',             'Hair Cut, Wash, Liquid, Vitamin, Styling', 50000,  false, false),
+  ('Combo Deals', 'TRJ Premium Cut',       'Hair Cut, Wash, Scalp, Mask, Hair Cream, Vitamin, Styling, Men''s Grooming', 125000, false, false),
+  ('Combo Deals', 'TRJ Premium Cut Super', 'Hair Cut, Wash, Scalp, Mask, Hair Cream, Hair Color (One Tone), Styling, Men''s Grooming', 175000, false, false),
+  ('Treatment', 'Cooling Creambath',   'Creambath, Hair Moisturizing, Vitamin',    70000,  false, false),
+  ('Treatment', 'Hair Color Basic',    'Creambath, Hair Moisturizing, Vitamin',    80000,  false, false),
+  ('Treatment', 'Hair Coloring',       'Bleaching & Warna (harga 250.000 - 300.000, sesuaikan saat transaksi)', 250000, true, false),
+  ('Treatment', 'Perm Hair',           null,                                       200000, false, false),
+  ('Treatment', 'Perm Hair 2',         null,                                       350000, false, false),
+  ('Treatment', 'Smoothing',           null,                                       250000, false, false),
+  ('Additional Services', 'Add-on TRJ Cut',       'Layanan tambahan untuk TRJ Cut',       30000, false, true),
+  ('Additional Services', 'Add-on TRJ Gentleman', 'Layanan tambahan untuk TRJ Gentleman', 30000, false, true),
+  ('Additional Services', 'Add-on TRJ Kids',      'Layanan tambahan untuk TRJ Kids',      30000, false, true)
+) as s(cat, name, description, price, flex, addon)
+join public.service_categories c on c.name = s.cat;
+
+-- Contoh fasilitas kamar (Super Admin dapat menambah/ubah)
+insert into public.facilities (name) values
+  ('Kasur'), ('Lemari'), ('Meja'), ('AC'), ('Kamar Mandi Dalam'), ('WiFi');
+
+
+-- =====================================================================
+-- BOOTSTRAP SUPER ADMIN (jalankan SETELAH membuat user di Authentication > Users)
+-- Ganti email di bawah dengan email user tersebut, lalu hapus tanda komentar.
+-- =====================================================================
+-- insert into public.profiles (id, full_name, role)
+-- select id, 'Nama Pemilik', 'super_admin'
+-- from auth.users where email = 'email-pemilik@contoh.com';

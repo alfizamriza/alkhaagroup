@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Design tokens — docs/desain.md. Components use these via Tailwind classes only. */
+:root {
+  --frame: #d9d9d9;       /* outside the app container */
+  --bg: #ececec;
+  --surface: #ffffff;
+  --surface-dark: #111111;
+  --ink: #0f0f0f;
+  --muted: #8a8a8a;
+  --line: #ececec;
+  --accent: #c8f03c;
+  --accent-ink: #0f0f0f;
+
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --neutral: #9ca3af;
+
+  --radius-card: 24px;
+  --radius-chip: 999px;
+  --radius-input: 16px;
+}
+
+@theme inline {
+  --color-frame: var(--frame);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-dark: var(--surface-dark);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-neutral: var(--neutral);
+
+  --radius-card: var(--radius-card);
+  --radius-chip: var(--radius-chip);
+  --radius-input: var(--radius-input);
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--frame);
+  color: var(--ink);
+}
