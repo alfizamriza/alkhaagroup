@@ -16,9 +16,19 @@ export function galleryFolder(business: "kost" | "barber", refTable: string, ref
   return `${business}/${refTable}/${refId}`;
 }
 
+/** Folder for a photo target: per record, or the business gallery ("barber/gallery") when refId is null. */
+export function photoFolder(business: "kost" | "barber", refTable: string, refId: string | null) {
+  return refId ? galleryFolder(business, refTable, refId) : `${business}/gallery`;
+}
+
 export const MEDIA_BUCKET = "media";
 
 /** Private folder for one user's payment proofs: "barber/proofs/<userId>". */
 export function proofFolder(userId: string) {
   return `barber/proofs/${userId}`;
+}
+
+/** Private folder for one user's expense receipts: "barber/receipts/<userId>". */
+export function receiptFolder(business: "kost" | "barber", userId: string) {
+  return `${business}/receipts/${userId}`;
 }

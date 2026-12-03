@@ -21,6 +21,7 @@ const schema = z.object({
   paymentMethodId: z.uuid({ error: "Pilih metode bayar." }),
   customerName: z.string().trim().max(80, { error: "Nama pelanggan maksimal 80 karakter." }).optional(),
   proofPath: z.string().optional(),
+  bookingId: z.uuid({ error: "Booking tidak valid." }).optional(),
   items: z
     .array(itemSchema)
     .min(1, { error: "Keranjang masih kosong." })
@@ -34,7 +35,7 @@ export async function saveTransaction(input: SaveTransactionInput): Promise<Save
   const profile = await requireRole("super_admin", "kasir_barber");
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Data tidak valid." };
-  const { barberId, paymentMethodId, customerName, proofPath, items } = parsed.data;
+  const { barberId, paymentMethodId, customerName, proofPath, bookingId, items } = parsed.data;
 
   // The proof must be the caller's own upload: barber/proofs/<own user id>/<uuid>.webp
   if (proofPath && !new RegExp(`^barber/proofs/${profile.id}/[0-9a-f-]{36}\.webp$`).test(proofPath)) {
@@ -48,6 +49,8 @@ export async function saveTransaction(input: SaveTransactionInput): Promise<Save
     p_customer_name: customerName ?? "",
     p_items: items.map((i) => ({ service_id: i.serviceId, qty: i.qty, price: i.price ?? null })),
     p_proof_path: proofPath ?? "",
+    // Linked inside the same database transaction (status -> selesai, transaction_id filled).
+    p_booking_id: bookingId,
   });
   if (error) {
     // P0001 = "raise exception" in the RPC/triggers: messages are written in Indonesian.
@@ -59,5 +62,6 @@ export async function saveTransaction(input: SaveTransactionInput): Promise<Save
   const result = data as { id: string; total: number | string };
   revalidatePath("/barber/kasir");
   revalidatePath("/barber/transaksi");
+  if (bookingId) revalidatePath("/barber/booking");
   return { ok: true, id: result.id, total: Number(result.total) };
 }

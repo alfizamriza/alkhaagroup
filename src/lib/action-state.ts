@@ -42,6 +42,7 @@ export const fields = {
       .pipe(
         z
           .string()
+          .min(1, { error: `${label} wajib diisi.` })
           .regex(/^\d+$/, { error: `${label} harus berupa angka.` })
           .transform(Number)
           .pipe(

@@ -2,12 +2,12 @@
 
 import { Camera, CheckCircle2, Loader2 } from "lucide-react";
 import { useRef } from "react";
-import { ACCEPTED_IMAGE_TYPES, MAX_INPUT_BYTES, compressToWebp } from "@/lib/image-compress";
-import { MEDIA_BUCKET, proofFolder } from "@/lib/storage";
-import { createClient } from "@/lib/supabase/client";
 import { cx } from "@/lib/cx";
+import { ACCEPTED_IMAGE_TYPES, MAX_INPUT_BYTES, compressToWebp } from "@/lib/image-compress";
+import { MEDIA_BUCKET } from "@/lib/storage";
+import { createClient } from "@/lib/supabase/client";
 
-export type ProofState = {
+export type CaptureState = {
   status: "idle" | "uploading" | "ready" | "error";
   path?: string;
   /** Object URL of the compressed photo, for a local preview only. */
@@ -15,30 +15,35 @@ export type ProofState = {
   message?: string;
 };
 
-export function releaseProof(s: ProofState) {
+export function releaseCapture(s: CaptureState) {
   if (s.preview) URL.revokeObjectURL(s.preview);
 }
 
 /**
- * Payment proof photo: camera capture -> WebP in the browser -> private "media" bucket at
- * barber/proofs/<userId>/<uuid>.webp. The server re-checks the prefix before saving.
+ * One photo for the private "media" bucket (payment proof, receipt): camera or file ->
+ * WebP in the browser -> <folder>/<uuid>.webp. The server re-checks the folder before saving the path.
  */
-export function ProofCapture({
-  userId,
+export function PhotoCapture({
+  folder,
   state,
   onChange,
+  label,
+  readyLabel,
+  variant = "light",
 }: {
-  userId: string;
-  state: ProofState;
-  onChange: (s: ProofState) => void;
+  folder: string;
+  state: CaptureState;
+  onChange: (s: CaptureState) => void;
+  label: string;
+  readyLabel: string;
+  variant?: "light" | "dark";
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const preview = state.preview;
 
   async function handle(file: File | undefined) {
     if (inputRef.current) inputRef.current.value = "";
     if (!file) return;
-    releaseProof(state);
+    releaseCapture(state);
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) return onChange({ status: "error", message: "Format harus JPG, PNG, atau WebP." });
     if (file.size > MAX_INPUT_BYTES) return onChange({ status: "error", message: "Ukuran foto maksimal 10 MB." });
     onChange({ status: "uploading" });
@@ -48,20 +53,21 @@ export function ProofCapture({
     } catch {
       return onChange({ status: "error", message: "Foto tidak bisa dibaca. Coba ambil ulang." });
     }
-    const path = `${proofFolder(userId)}/${crypto.randomUUID()}.webp`;
+    const path = `${folder}/${crypto.randomUUID()}.webp`;
     const { error } = await createClient().storage.from(MEDIA_BUCKET).upload(path, blob, { contentType: "image/webp" });
-    if (error) return onChange({ status: "error", message: "Gagal mengunggah bukti. Periksa koneksi lalu coba lagi." });
+    if (error) return onChange({ status: "error", message: "Gagal mengunggah foto. Periksa koneksi lalu coba lagi." });
     onChange({ status: "ready", path, preview: URL.createObjectURL(blob) });
   }
 
   const busy = state.status === "uploading";
+  const ready = state.status === "ready";
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
-        {preview && (
+        {state.preview && (
           // Local preview of the compressed photo (object URL), not a storage URL.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt="Pratinjau bukti bayar" className="size-14 shrink-0 rounded-[14px] object-cover" />
+          <img src={state.preview} alt={`Pratinjau ${label.toLowerCase()}`} className="size-14 shrink-0 rounded-[14px] object-cover" />
         )}
         <button
           type="button"
@@ -69,17 +75,23 @@ export function ProofCapture({
           onClick={() => inputRef.current?.click()}
           className={cx(
             "inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-chip px-4 text-sm font-semibold transition disabled:opacity-60",
-            state.status === "ready" ? "bg-white/10 text-white hover:bg-white/15" : "bg-accent text-accent-ink hover:brightness-95",
+            ready
+              ? variant === "dark"
+                ? "bg-white/10 text-white hover:bg-white/15"
+                : "bg-bg text-ink hover:bg-line"
+              : variant === "dark"
+                ? "bg-accent text-accent-ink hover:brightness-95"
+                : "bg-surface-dark text-white hover:bg-black",
           )}
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : state.status === "ready" ? (
+          ) : ready ? (
             <CheckCircle2 className="size-4" aria-hidden />
           ) : (
             <Camera className="size-4" aria-hidden />
           )}
-          {busy ? "Mengunggah bukti…" : state.status === "ready" ? "Bukti siap · Ambil ulang" : "Foto bukti bayar"}
+          {busy ? "Mengunggah…" : ready ? `${readyLabel} · Ambil ulang` : label}
         </button>
         <input
           ref={inputRef}
@@ -87,7 +99,8 @@ export function ProofCapture({
           accept="image/*"
           capture="environment"
           className="sr-only"
-          aria-label="Ambil foto bukti bayar"
+          tabIndex={-1}
+          aria-label={label}
           onChange={(e) => handle(e.target.files?.[0])}
         />
       </div>

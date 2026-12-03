@@ -4,6 +4,9 @@ import { cx } from "@/lib/cx";
 
 const TABS = [
   { href: "/barber/kasir", label: "Kasir", roles: ["super_admin", "kasir_barber"] },
+  { href: "/barber/booking", label: "Booking", roles: ["super_admin", "kasir_barber"] },
+  { href: "/barber/pengeluaran", label: "Pengeluaran", roles: ["super_admin", "kasir_barber"] },
+  { href: "/barber/galeri", label: "Galeri", roles: ["super_admin", "kasir_barber"] },
   { href: "/barber/transaksi", label: "Semua Transaksi", roles: ["super_admin"] },
 ] as const;
 

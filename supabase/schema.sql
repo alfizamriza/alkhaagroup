@@ -273,6 +273,8 @@ create index barber_trx_barber_idx on public.barber_transactions (barber_id, trx
 alter table public.bookings
   add constraint bookings_transaction_fk
   foreign key (transaction_id) references public.barber_transactions(id) on delete set null;
+create unique index if not exists bookings_transaction_id_key
+  on public.bookings (transaction_id) where transaction_id is not null;
 
 create table public.transaction_items (
   id                 uuid primary key default gen_random_uuid(),
@@ -689,13 +691,92 @@ grant execute on function public.create_booking(text, text, uuid, uuid, date, ti
 grant execute on function public.booked_slots(date, uuid) to anon, authenticated;
 grant execute on function public.booking_config() to anon, authenticated;
 
+-- Kasir and Super Admin change ONLY the status of a booking, along allowed transitions.
+create or replace function public.set_booking_status(p_booking_id uuid, p_status public.booking_status)
+returns public.booking_status
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_current public.booking_status;
+begin
+  if public.app_role() is null or public.app_role() not in ('super_admin', 'kasir_barber') then
+    raise exception 'Tidak diizinkan' using errcode = '42501';
+  end if;
+
+  select status into v_current from bookings where id = p_booking_id for update;
+  if not found then
+    raise exception 'Booking tidak ditemukan';
+  end if;
+
+  if not (
+       (v_current = 'menunggu'     and p_status in ('dikonfirmasi', 'ditolak', 'batal'))
+    or (v_current = 'dikonfirmasi' and p_status in ('selesai', 'batal'))
+  ) then
+    raise exception 'Status booking tidak bisa diubah dari % ke %', v_current, p_status;
+  end if;
+
+  update bookings set status = p_status where id = p_booking_id;
+  return p_status;
+end;
+$$;
+
+-- Links a booking to a kasir transaction. Only succeeds inside the SAME database transaction that
+-- created the barber transaction (created_by = caller, created_at = now()), i.e. from
+-- create_barber_transaction(); a direct call is a separate transaction and fails.
+create or replace function public.link_booking_transaction(p_booking_id uuid, p_transaction_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_status public.booking_status;
+  v_trx    uuid;
+begin
+  if public.app_role() is null or public.app_role() not in ('super_admin', 'kasir_barber') then
+    raise exception 'Tidak diizinkan' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from barber_transactions t
+    where t.id = p_transaction_id and t.created_by = auth.uid() and t.created_at = now()
+  ) then
+    raise exception 'Transaksi tidak valid untuk booking ini';
+  end if;
+
+  if exists (select 1 from bookings where transaction_id = p_transaction_id) then
+    raise exception 'Transaksi ini sudah terhubung ke booking lain';
+  end if;
+
+  select status, transaction_id into v_status, v_trx from bookings where id = p_booking_id for update;
+  if not found then
+    raise exception 'Booking tidak ditemukan';
+  end if;
+  if v_trx is not null then
+    raise exception 'Booking sudah dijadikan transaksi';
+  end if;
+  if v_status in ('ditolak', 'batal') then
+    raise exception 'Booking yang ditolak atau dibatalkan tidak bisa dijadikan transaksi';
+  end if;
+
+  update bookings set transaction_id = p_transaction_id, status = 'selesai' where id = p_booking_id;
+  update barber_transactions set booking_id = p_booking_id where id = p_transaction_id;
+end;
+$$;
+
+revoke execute on function public.set_booking_status(uuid, public.booking_status) from public, anon;
+grant execute on function public.set_booking_status(uuid, public.booking_status) to authenticated;
+revoke execute on function public.link_booking_transaction(uuid, uuid) from public, anon;
+grant execute on function public.link_booking_transaction(uuid, uuid) to authenticated;
+
 -- ---------- Kasir: simpan transaksi (header lalu item, atomik; security invoker: RLS berlaku) ----------
 create or replace function public.create_barber_transaction(
   p_barber_id         uuid,
   p_payment_method_id uuid,
   p_customer_name     text,
   p_items             jsonb,
-  p_proof_path        text default null
+  p_proof_path        text default null,
+  p_booking_id        uuid default null
 )
 returns jsonb
 language plpgsql security invoker
@@ -780,6 +861,11 @@ begin
     values (v_id, v_service.id, v_qty, v_price);
   end loop;
 
+  -- 3) optional: link the booking (status -> selesai) in this same database transaction
+  if p_booking_id is not null then
+    perform public.link_booking_transaction(p_booking_id, v_id);
+  end if;
+
   return jsonb_build_object(
     'id', v_id,
     'total', (select total from barber_transactions where id = v_id)
@@ -787,8 +873,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text) from public, anon;
-grant execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text) to authenticated;
+revoke execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid) from public, anon;
+grant execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid) to authenticated;
 
 
 -- =====================================================================
@@ -1029,9 +1115,7 @@ create policy "trx_items_kasir_insert" on public.transaction_items
 -- ---------- Barber: booking dikelola Kasir (insert hanya lewat create_booking) ----------
 create policy "bookings_kasir_select" on public.bookings
   for select to authenticated using (public.app_role() = 'kasir_barber');
-create policy "bookings_kasir_update" on public.bookings
-  for update to authenticated
-  using (public.app_role() = 'kasir_barber') with check (public.app_role() = 'kasir_barber');
+-- Kasir changes booking status only through set_booking_status() / create_barber_transaction().
 
 -- ---------- Pengeluaran: per usaha sesuai role ----------
 create policy "expenses_kasir_select" on public.expenses
@@ -1039,14 +1123,36 @@ create policy "expenses_kasir_select" on public.expenses
   using (public.app_role() = 'kasir_barber' and business = 'barber');
 create policy "expenses_kasir_insert" on public.expenses
   for insert to authenticated
-  with check (public.app_role() = 'kasir_barber' and business = 'barber' and created_by = auth.uid());
+  with check (
+    public.app_role() = 'kasir_barber'
+    and business = 'barber'
+    and created_by = auth.uid()
+    and exists (
+      select 1 from public.expense_categories c
+      where c.id = category_id and c.business = 'barber' and c.is_active
+    )
+    and (receipt_path is null or receipt_path like ('barber/receipts/' || auth.uid()::text || '/%'))
+    and expense_date <= public.today_wib()
+    and expense_date >= public.today_wib() - 7
+  );
 
 create policy "expenses_kost_select" on public.expenses
   for select to authenticated
   using (public.app_role() = 'admin_kost' and business = 'kost');
 create policy "expenses_kost_insert" on public.expenses
   for insert to authenticated
-  with check (public.app_role() = 'admin_kost' and business = 'kost' and created_by = auth.uid());
+  with check (
+    public.app_role() = 'admin_kost'
+    and business = 'kost'
+    and created_by = auth.uid()
+    and exists (
+      select 1 from public.expense_categories c
+      where c.id = category_id and c.business = 'kost' and c.is_active
+    )
+    and (receipt_path is null or receipt_path like ('kost/receipts/' || auth.uid()::text || '/%'))
+    and expense_date <= public.today_wib()
+    and expense_date >= public.today_wib() - 7
+  );
 
 -- ---------- Foto & dokumen: per usaha sesuai role ----------
 create policy "media_kasir_select" on public.media_files
@@ -1054,7 +1160,12 @@ create policy "media_kasir_select" on public.media_files
   using (public.app_role() = 'kasir_barber' and business = 'barber');
 create policy "media_kasir_insert" on public.media_files
   for insert to authenticated
-  with check (public.app_role() = 'kasir_barber' and business = 'barber' and uploaded_by = auth.uid());
+  with check (
+    public.app_role() = 'kasir_barber'
+    and business = 'barber'
+    and uploaded_by = auth.uid()
+    and storage_path like 'barber/%'
+  );
 
 create policy "media_kost_select" on public.media_files
   for select to authenticated
@@ -1080,7 +1191,14 @@ create policy "media_read" on storage.objects
   using (bucket_id = 'media' and public.app_role() is not null);
 create policy "media_insert" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'media' and public.app_role() is not null);
+  with check (
+    bucket_id = 'media'
+    and (
+      public.app_role() = 'super_admin'
+      or (public.app_role() = 'kasir_barber' and name like 'barber/%')
+      or (public.app_role() = 'admin_kost' and name like 'kost/%')
+    )
+  );
 create policy "media_delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'media' and public.app_role() = 'super_admin');
@@ -1092,7 +1210,14 @@ create policy "gallery_select" on storage.objects
   using (bucket_id = 'gallery' and public.app_role() is not null);
 create policy "gallery_insert" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'gallery' and public.app_role() is not null);
+  with check (
+    bucket_id = 'gallery'
+    and (
+      public.app_role() = 'super_admin'
+      or (public.app_role() = 'kasir_barber' and name like 'barber/%')
+      or (public.app_role() = 'admin_kost' and name like 'kost/%')
+    )
+  );
 create policy "gallery_update" on storage.objects
   for update to authenticated
   using (bucket_id = 'gallery' and public.app_role() = 'super_admin');

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ACCEPTED_IMAGE_TYPES, MAX_INPUT_BYTES, compressToWebp } from "@/lib/image-compress";
 import { addPhoto, deletePhoto, discardUpload, type PhotoTarget } from "@/lib/photo-actions";
-import { GALLERY_BUCKET, galleryFolder, galleryUrl } from "@/lib/storage";
+import { GALLERY_BUCKET, galleryUrl, photoFolder } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
 import { Dialog } from "./dialog";
 import { EmptyState } from "./empty-state";
@@ -18,12 +18,15 @@ export type Photo = { id: string; path: string };
 type PhotoUploaderProps = {
   business: "kost" | "barber";
   refTable: PhotoTarget;
-  refId: string;
+  /** null for a standalone target such as the barbershop gallery. */
+  refId: string | null;
   photos: Photo[];
   /** Used in alt text, e.g. "Kamar 3". */
   label: string;
   /** Max photos (also enforced on the server). */
   maxPhotos?: number;
+  /** Show delete buttons (the server still checks the role). Default true. */
+  canDelete?: boolean;
 };
 
 /**
@@ -31,7 +34,7 @@ type PhotoUploaderProps = {
  * Upload: compress to WebP in the browser -> upload to <business>/<table>/<id>/<uuid>.webp
  * -> Server Action records the path in media_files (validated server-side).
  */
-export function PhotoUploader({ business, refTable, refId, photos, label, maxPhotos }: PhotoUploaderProps) {
+export function PhotoUploader({ business, refTable, refId, photos, label, maxPhotos, canDelete = true }: PhotoUploaderProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export function PhotoUploader({ business, refTable, refId, photos, label, maxPho
     }
     setError(null);
     const supabase = createClient();
-    const folder = galleryFolder(business, refTable, refId);
+    const folder = photoFolder(business, refTable, refId);
     const failures: string[] = [];
     let i = 0;
 
@@ -148,14 +151,16 @@ export function PhotoUploader({ business, refTable, refId, photos, label, maxPho
                   Sampul
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => setToDelete(p)}
-                aria-label={`Hapus foto ${idx + 1}`}
-                className="absolute right-2 top-2 inline-flex size-11 items-center justify-center rounded-full bg-surface-dark/80 text-white hover:bg-black"
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setToDelete(p)}
+                  aria-label={`Hapus foto ${idx + 1}`}
+                  className="absolute right-2 top-2 inline-flex size-11 items-center justify-center rounded-full bg-surface-dark/80 text-white hover:bg-black"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              )}
             </li>
           ))}
         </ul>

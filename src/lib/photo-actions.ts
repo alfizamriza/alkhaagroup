@@ -5,16 +5,20 @@ import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import type { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
-import { GALLERY_BUCKET, galleryFolder } from "@/lib/storage";
+import { GALLERY_BUCKET, photoFolder } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 
 // Photos live in the public "gallery" bucket; media_files stores the PATH.
 // Allowlist of records that may have photos, who may manage them, limits, and pages to refresh.
 // syncCover: copy the first photo path to a column on the record (barbers.photo_path is what
 // public_barbers / barbers_pick read). Emptied when the last photo is deleted.
+// standalone: not tied to a record (ref_id null), e.g. the barbershop gallery.
+// deleteRoles: who may delete (defaults to roles).
 type Target = {
   business: "kost" | "barber";
   roles: readonly Role[];
+  deleteRoles?: readonly Role[];
+  standalone?: boolean;
   max?: number;
   syncCover?: "photo_path";
   revalidate: (id: string) => string[];
@@ -31,6 +35,13 @@ const TARGETS = {
     max: 1,
     syncCover: "photo_path",
     revalidate: (id: string) => [`/pengaturan/tukang-cukur`, `/pengaturan/tukang-cukur/${id}`],
+  },
+  barber_gallery: {
+    business: "barber",
+    roles: ["super_admin", "kasir_barber"],
+    deleteRoles: ["super_admin"],
+    standalone: true,
+    revalidate: () => ["/barber/galeri"],
   },
 } as const satisfies Record<string, Target>;
 
@@ -60,28 +71,32 @@ export type PhotoTarget = keyof typeof TARGETS;
 
 const addSchema = z.object({
   refTable: z.enum(Object.keys(TARGETS) as [PhotoTarget, ...PhotoTarget[]]),
-  refId: z.uuid(),
+  refId: z.uuid().nullable(),
   path: z.string().max(300),
 });
 
-export async function addPhoto(input: { refTable: PhotoTarget; refId: string; path: string }): Promise<ActionState> {
+export async function addPhoto(input: { refTable: PhotoTarget; refId: string | null; path: string }): Promise<ActionState> {
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) return { message: "Data foto tidak valid." };
   const { refTable, refId, path } = parsed.data;
   const target: Target = TARGETS[refTable];
   await requireRole(...target.roles);
+  // Standalone targets have no record; record targets need one.
+  if (!!target.standalone !== (refId === null)) return { message: "Data foto tidak valid." };
 
-  // Path must be inside this record's folder: <business>/<table>/<id>/<uuid>.webp
-  const folder = galleryFolder(target.business, refTable, refId);
+  // Path must be inside the target folder: <business>/<table>/<id>/<uuid>.webp or <business>/gallery/<uuid>.webp
+  const folder = photoFolder(target.business, refTable, refId);
   if (!new RegExp(`^${folder}/[0-9a-f-]{36}\\.webp$`).test(path)) {
     return { message: "Lokasi file foto tidak valid." };
   }
 
   const supabase = await createClient();
-  const { data: owner } = await supabase.from(refTable).select("id").eq("id", refId).maybeSingle();
-  if (!owner) return { message: "Data tidak ditemukan." };
+  if (refId && refTable !== "barber_gallery") {
+    const { data: owner } = await supabase.from(refTable).select("id").eq("id", refId).maybeSingle();
+    if (!owner) return { message: "Data tidak ditemukan." };
+  }
 
-  if (target.max) {
+  if (target.max && refId) {
     const { count } = await supabase
       .from("media_files")
       .select("id", { count: "exact", head: true })
@@ -101,8 +116,8 @@ export async function addPhoto(input: { refTable: PhotoTarget; refId: string; pa
   });
   if (error) return { message: "Gagal menyimpan data foto." };
 
-  const syncError = await syncCoverPath(supabase, refTable, refId);
-  target.revalidate(refId).forEach((p) => revalidatePath(p));
+  const syncError = refId ? await syncCoverPath(supabase, refTable, refId) : null;
+  target.revalidate(refId ?? "").forEach((p) => revalidatePath(p));
   if (syncError) return { ok: true, message: "Foto ditambahkan, tetapi foto profil gagal diperbarui." };
   return { ok: true, message: "Foto ditambahkan." };
 }
@@ -118,8 +133,8 @@ export async function deletePhoto(input: { mediaId: string }): Promise<ActionSta
     .eq("id", mediaId.data)
     .maybeSingle();
   if (!media || !media.ref_table || !(media.ref_table in TARGETS)) return { message: "Foto tidak ditemukan." };
-  const target = TARGETS[media.ref_table as PhotoTarget];
-  await requireRole(...target.roles);
+  const target: Target = TARGETS[media.ref_table as PhotoTarget];
+  await requireRole(...(target.deleteRoles ?? target.roles));
 
   // Delete the file first (as the logged-in user, RLS applies). Keep the row if the file stays.
   const { data: removed, error: rmError } = await supabase.storage
@@ -130,20 +145,18 @@ export async function deletePhoto(input: { mediaId: string }): Promise<ActionSta
   const { error } = await supabase.from("media_files").delete().eq("id", media.id);
   if (error) return { message: "File terhapus, tetapi data foto gagal dihapus." };
 
-  if (media.ref_id) {
-    await syncCoverPath(supabase, media.ref_table as PhotoTarget, media.ref_id);
-    target.revalidate(media.ref_id).forEach((p) => revalidatePath(p));
-  }
+  if (media.ref_id) await syncCoverPath(supabase, media.ref_table as PhotoTarget, media.ref_id);
+  target.revalidate(media.ref_id ?? "").forEach((p) => revalidatePath(p));
   return { ok: true, message: "Foto dihapus." };
 }
 
 /** Best-effort cleanup when the upload succeeded but recording it failed. */
-export async function discardUpload(input: { refTable: PhotoTarget; refId: string; path: string }) {
+export async function discardUpload(input: { refTable: PhotoTarget; refId: string | null; path: string }) {
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) return;
   const target = TARGETS[parsed.data.refTable];
   await requireRole(...target.roles);
-  const folder = galleryFolder(target.business, parsed.data.refTable, parsed.data.refId);
+  const folder = photoFolder(target.business, parsed.data.refTable, parsed.data.refId);
   if (!parsed.data.path.startsWith(`${folder}/`)) return;
   const supabase = await createClient();
   await supabase.storage.from(GALLERY_BUCKET).remove([parsed.data.path]);

@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-header";
+import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
+import { canConvert, type BookingStatus } from "@/lib/booking";
 import { formatDateLong, todayJakarta } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { BarberTabs } from "../barber-tabs";
 import { loadDayTransactions, recapOf } from "../day-data";
 import { DayRecapCard, DayTransactionList } from "../day-view";
-import { KasirView, type KasirCatalog } from "./kasir-view";
+import { KasirView, type FromBooking, type KasirCatalog } from "./kasir-view";
 
 export const metadata: Metadata = { title: "Kasir · Alkhaa Group" };
 
-export default async function KasirPage() {
+export default async function KasirPage({ searchParams }: PageProps<"/barber/kasir">) {
   const profile = await requireRole("super_admin", "kasir_barber");
+  const sp = await searchParams;
+  const bookingId = z.uuid().safeParse(sp.booking).success ? (sp.booking as string) : null;
   const supabase = await createClient();
   const today = todayJakarta();
   const [barbers, cats, services, payments, todayRows] = await Promise.all([
@@ -25,6 +29,15 @@ export default async function KasirPage() {
     supabase.from("payment_methods").select("id, name, requires_proof").eq("is_active", true).order("name"),
     loadDayTransactions(today, false),
   ]);
+  const booking = bookingId
+    ? (
+        await supabase
+          .from("bookings")
+          .select("id, customer_name, booking_date, booking_time, status, transaction_id, service_id, barber_id")
+          .eq("id", bookingId)
+          .maybeSingle()
+      ).data
+    : null;
   if (barbers.error || cats.error || services.error || payments.error) throw new Error("Gagal memuat data kasir.");
 
   const svc = services.data ?? [];
@@ -43,11 +56,28 @@ export default async function KasirPage() {
     payments: (payments.data ?? []).map((p) => ({ id: p.id, name: p.name, requiresProof: p.requires_proof })),
   };
 
+  // "Jadikan transaksi": prefill from the booking. The link itself is validated again in the database.
+  let fromBooking: FromBooking | null = null;
+  let bookingError: string | null = null;
+  if (bookingId) {
+    if (!booking) bookingError = "Booking tidak ditemukan.";
+    else if (!canConvert(booking.status as BookingStatus, booking.transaction_id))
+      bookingError = booking.transaction_id ? "Booking ini sudah dijadikan transaksi." : "Booking yang ditolak atau dibatalkan tidak bisa dijadikan transaksi.";
+    else
+      fromBooking = {
+        id: booking.id,
+        customerName: booking.customer_name,
+        label: `${booking.customer_name} · ${booking.booking_date === today ? "hari ini" : booking.booking_date} ${booking.booking_time.slice(0, 5)}`,
+        barberId: catalog.barbers.some((b) => b.id === booking.barber_id) ? booking.barber_id : null,
+        serviceId: catalog.services.some((x) => x.id === booking.service_id) ? booking.service_id : null,
+      };
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <BarberTabs role={profile.role} current="/barber/kasir" />
       <PageHeader title="Kasir" eyebrow={<span className="text-sm text-muted">{formatDateLong(new Date())}</span>} />
-      <KasirView catalog={catalog} userId={profile.id} />
+      <KasirView catalog={catalog} userId={profile.id} fromBooking={fromBooking} bookingError={bookingError} />
       <section className="flex flex-col gap-4" aria-labelledby="hari-ini">
         <h2 id="hari-ini" className="text-xl font-semibold">
           Transaksi hari ini

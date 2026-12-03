@@ -1312,6 +1312,7 @@ export type Database = {
       create_barber_transaction: {
         Args: {
           p_barber_id: string
+          p_booking_id?: string
           p_customer_name: string
           p_items: Json
           p_payment_method_id: string
@@ -1330,6 +1331,17 @@ export type Database = {
           p_time: string
         }
         Returns: string
+      }
+      link_booking_transaction: {
+        Args: { p_booking_id: string; p_transaction_id: string }
+        Returns: undefined
+      }
+      set_booking_status: {
+        Args: {
+          p_booking_id: string
+          p_status: Database["public"]["Enums"]["booking_status"]
+        }
+        Returns: Database["public"]["Enums"]["booking_status"]
       }
       today_wib: { Args: Record<PropertyKey, never>; Returns: string }
     }

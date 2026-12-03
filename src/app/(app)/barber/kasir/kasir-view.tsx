@@ -1,6 +1,7 @@
 "use client";
 
-import { Minus, Plus, ShoppingBag, Trash2, UserRound } from "lucide-react";
+import { CalendarCheck, Minus, Plus, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -8,9 +9,9 @@ import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cx } from "@/lib/cx";
 import { formatRupiah } from "@/lib/format";
-import { galleryUrl } from "@/lib/storage";
+import { galleryUrl, proofFolder } from "@/lib/storage";
 import { saveTransaction } from "./actions";
-import { ProofCapture, releaseProof, type ProofState } from "./proof-capture";
+import { PhotoCapture, releaseCapture, type CaptureState } from "@/components/ui/photo-capture";
 
 export type KasirCatalog = {
   barbers: { id: string; name: string; photoPath: string | null }[];
@@ -27,23 +28,45 @@ export type KasirCatalog = {
   payments: { id: string; name: string; requiresProof: boolean }[];
 };
 
+export type FromBooking = {
+  id: string;
+  customerName: string;
+  label: string;
+  barberId: string | null;
+  serviceId: string | null;
+};
+
 /** priceDigits only matters for flexible-price services (the database ignores it for the others). */
 type CartLine = { serviceId: string; qty: number; priceDigits: string };
 
 const fmt = new Intl.NumberFormat("id-ID");
 const MAX_QTY = 99;
 
-export function KasirView({ catalog, userId }: { catalog: KasirCatalog; userId: string }) {
+export function KasirView({
+  catalog,
+  userId,
+  fromBooking,
+  bookingError,
+}: {
+  catalog: KasirCatalog;
+  userId: string;
+  fromBooking: FromBooking | null;
+  bookingError: string | null;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [barberId, setBarberId] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState<string | null>(catalog.categories[0]?.id ?? null);
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const bookedService = fromBooking?.serviceId ? catalog.services.find((s) => s.id === fromBooking.serviceId) : undefined;
+  const [booking, setBooking] = useState<FromBooking | null>(fromBooking);
+  const [barberId, setBarberId] = useState<string | null>(fromBooking?.barberId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(bookedService?.categoryId ?? catalog.categories[0]?.id ?? null);
+  const [cart, setCart] = useState<CartLine[]>(
+    bookedService ? [{ serviceId: bookedService.id, qty: 1, priceDigits: String(bookedService.price) }] : [],
+  );
   const [paymentId, setPaymentId] = useState<string | null>(null);
-  const [customer, setCustomer] = useState("");
-  const [proof, setProof] = useState<ProofState>({ status: "idle" });
+  const [customer, setCustomer] = useState(fromBooking?.customerName ?? "");
+  const [proof, setProof] = useState<CaptureState>({ status: "idle" });
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ total: number; barber: string } | null>(null);
+  const [saved, setSaved] = useState<{ total: number; barber: string; fromBooking: boolean } | null>(null);
 
   const serviceById = useMemo(() => new Map(catalog.services.map((s) => [s.id, s])), [catalog.services]);
   const payment = catalog.payments.find((p) => p.id === paymentId);
@@ -103,17 +126,22 @@ export function KasirView({ catalog, userId }: { catalog: KasirCatalog; userId: 
         paymentMethodId: paymentId,
         customerName: customer.trim() || undefined,
         proofPath: needsProof || proof.status === "ready" ? proof.path : undefined,
+        bookingId: booking?.id,
         items: cart.map((l) => {
           const s = serviceById.get(l.serviceId);
           return { serviceId: l.serviceId, qty: l.qty, ...(s?.isFlexible ? { price: Number(l.priceDigits) } : {}) };
         }),
       });
       if (!res.ok) return setError(res.message);
-      setSaved({ total: res.total, barber: barber?.name ?? "" });
+      setSaved({ total: res.total, barber: barber?.name ?? "", fromBooking: !!booking });
+      if (booking) {
+        setBooking(null);
+        router.replace("/barber/kasir", { scroll: false });
+      }
       setCart([]);
       setPaymentId(null);
       setCustomer("");
-      releaseProof(proof);
+      releaseCapture(proof);
       setProof({ status: "idle" });
       router.refresh();
     });
@@ -124,6 +152,29 @@ export function KasirView({ catalog, userId }: { catalog: KasirCatalog; userId: 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-6">
+        {bookingError && (
+          <p role="alert" className="rounded-input bg-surface px-4 py-3 text-sm font-medium text-danger">
+            {bookingError}
+          </p>
+        )}
+        {booking && (
+          <div className="flex items-center gap-3 rounded-card bg-accent p-4 text-accent-ink" role="status">
+            <CalendarCheck className="size-5 shrink-0" aria-hidden />
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="block font-semibold">Dari booking</span>
+              {booking.label}
+              {!booking.barberId && " · pilih tukang cukur"}
+              {!booking.serviceId && " · layanan booking tidak aktif, pilih layanan"}
+            </p>
+            <Link
+              href="/barber/kasir"
+              onClick={() => setBooking(null)}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-chip bg-white/60 px-3 text-xs font-semibold hover:bg-white"
+            >
+              <X className="size-4" aria-hidden /> Lepas booking
+            </Link>
+          </div>
+        )}
         {/* 1. Barber */}
         <section aria-labelledby="pilih-tukang">
           <h2 id="pilih-tukang" className="mb-3 text-base font-semibold">
@@ -235,6 +286,7 @@ export function KasirView({ catalog, userId }: { catalog: KasirCatalog; userId: 
         {saved && (
           <p role="status" className="rounded-[18px] bg-white/10 p-3 text-sm">
             Transaksi {saved.barber} tersimpan. Total <strong className="tabular-nums">{formatRupiah(saved.total)}</strong>.
+            {saved.fromBooking && " Booking ditandai selesai."}
           </p>
         )}
 
@@ -307,7 +359,17 @@ export function KasirView({ catalog, userId }: { catalog: KasirCatalog; userId: 
           {needsProof && (
             <div className="mt-2">
               <p className="mb-2 text-xs text-white/70">{payment?.name} wajib disertai foto bukti bayar.</p>
-              <ProofCapture userId={userId} state={proof} onChange={(s) => { setError(null); setProof(s); }} />
+              <PhotoCapture
+                folder={proofFolder(userId)}
+                state={proof}
+                onChange={(s) => {
+                  setError(null);
+                  setProof(s);
+                }}
+                label="Foto bukti bayar"
+                readyLabel="Bukti siap"
+                variant="dark"
+              />
             </div>
           )}
         </fieldset>
