@@ -33,6 +33,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+!.env.test.example
 
 # vercel
 .vercel
@@ -46,3 +47,6 @@ next-env.d.ts
 
 # Supabase CLI local state
 supabase/.temp/
+
+# e2e test output (screenshots, downloads, fixtures)
+/scripts/e2e/.out/

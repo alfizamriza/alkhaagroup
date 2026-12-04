@@ -1,0 +1,92 @@
+# Uji E2E dan RLS
+
+Uji regresi untuk Tahap 1 sampai 5. Uji ini menjalankan aplikasi sungguhan di browser (playwright-core dengan Edge atau Chrome yang sudah terpasang). Uji juga memeriksa RLS langsung ke Supabase dengan akun tiap role.
+
+```bash
+npm run build        # sekali, bila kode berubah
+npm run test:e2e     # semua uji
+npm run test:e2e -- kasir laporan   # hanya uji tertentu
+```
+
+Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menjalankan `next start` sendiri dan mematikannya di akhir.
+
+## Isi folder
+
+| Berkas | Isi |
+|---|---|
+| `run-all.mjs` | Runner: pembersihan, snapshot sebelum, uji, pembersihan, snapshot sesudah |
+| `lib.mjs` | Pembacaan env, `check()`, client Supabase, browser, snapshot |
+| `cleanup.mjs` | Menghapus semua data uji dan menonaktifkan akun uji (bisa dijalankan sendiri) |
+| `tests/auth.mjs` | Tahap 1: login, menu per role, akun (buat, ubah role, reset password, nonaktif), redirect `next`, logout |
+| `tests/master.mjs` | Tahap 2A: data master, penolakan halaman pengaturan, RLS dasar (`rls-checks.mjs`) |
+| `tests/master-b.mjs` | Tahap 2B: layanan, tukang cukur dan bagi hasil, stok, pengaturan booking |
+| `tests/kasir.mjs` | Tahap 3A: transaksi kasir, komisi dari trigger, harga terkunci, bukti bayar |
+| `tests/barber-b.mjs` | Tahap 3B: booking publik dan status, pengeluaran barber, galeri |
+| `tests/kost-a.mjs` | Tahap 4A: denah kamar, penghuni, dokumen penghuni |
+| `tests/kost-b.mjs` | Tahap 4B: tagihan, pembayaran, pengeluaran kost, galeri kost |
+| `tests/laporan.mjs` | Tahap 5: dashboard, laporan, export Excel dan PDF, slip gaji, log aktivitas, `report_*` ditolak untuk role lain |
+
+Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).
+
+## Konfigurasi: `.env.test`
+
+Salin `.env.test.example` menjadi `.env.test` di root project, lalu isi nilainya. Berkas ini diabaikan git. Jangan menulis password atau key di berkas lain di folder ini.
+
+| Variabel | Keterangan |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Supabase yang diuji |
+| `SUPABASE_SECRET_KEY` | Hanya untuk `cleanup.mjs`. Lihat bagian "Secret key" di bawah |
+| `E2E_BASE_URL` | Alamat aplikasi, default `http://localhost:3125` |
+| `E2E_SA_EMAIL`, `E2E_SA_PASSWORD` | Akun Super Admin yang menjalankan uji |
+| `E2E_KASIR_*`, `E2E_KOST_*` | Akun uji "Uji Kasir" dan "Uji Admin Kost" |
+| `E2E_BROWSER_CHANNEL` | `msedge` (default) atau `chrome` |
+| `E2E_HEADLESS=false` | Tampilkan jendela browser |
+
+Aplikasi yang diuji memakai `.env.local` saat `npm run build` dan `next start`. Pastikan `.env.local` dan `.env.test` menunjuk project Supabase yang sama.
+
+## Aturan data uji
+
+- Semua data uji memakai awalan `UJI` (nama tukang cukur, layanan, booking, kamar `UJ..` dengan deskripsi `UJI`, metode bayar, dan sebagainya), atau dibuat oleh akun uji.
+- Runner menjalankan `cleanup.mjs` sebelum semua uji, lalu setelah setiap uji (juga bila uji gagal di tengah). Nilai `app_settings` dikembalikan ke nilai sebelum uji.
+- Snapshot jumlah baris dan baris penting (profil, tukang cukur, layanan, metode bayar, kamar, pengaturan) diambil sebelum dan sesudah tiap uji. Hasilnya harus identik. Bila berbeda, uji dinyatakan gagal.
+- Baris `activity_logs` dari data uji tetap ada. Log memang hanya bisa ditambah, tidak bisa diubah atau dihapus.
+- Akun uji diaktifkan oleh uji lewat halaman Akun, lalu dinonaktifkan lagi di akhir. Akun uji tidak pernah dihapus.
+- `kost-b` dan `laporan` berhenti (ABORT) bila ada penghuni aktif asli. Pembuatan tagihan menyentuh semua penghuni aktif, jadi uji tidak dijalankan agar data asli tidak berubah. Jalankan dua uji ini di project staging bila sudah ada penghuni sungguhan.
+
+## Secret key
+
+`SUPABASE_SECRET_KEY` (service role) hanya dipakai di `cleanup.mjs`, untuk dua hal:
+
+1. Menghapus data uji, termasuk yang tidak boleh dihapus lewat aplikasi (misalnya transaksi barber setelah trigger `guard_correction` ada).
+2. Mengembalikan akun uji ke nonaktif dengan role semula.
+
+Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun biasa. Secret key tidak pernah dipakai untuk menguji.
+
+## Menguji project lain (staging)
+
+1. Buat project Supabase baru.
+2. Jalankan seluruh `supabase/schema.sql` sekali di SQL Editor. Berkas ini sudah memuat isi semua migration sampai yang terbaru, termasuk bucket storage dan data awal (metode bayar, kategori, layanan).
+3. Buat user Super Admin lewat Authentication > Users. Jalankan perintah "Bootstrap Super Admin" di bagian bawah `schema.sql`. Matikan pendaftaran publik.
+4. Salin `.env.test.example` menjadi `.env.test` dan isi dengan URL, publishable key, dan secret key project staging. Isi juga email dan password Super Admin staging, serta password baru untuk dua akun uji.
+5. Isi `.env.local` dengan project yang sama, lalu `npm run build`.
+6. Jalankan `npm run test:e2e`. Uji `auth` membuat akun uji bila belum ada, dengan password dari `.env.test`.
+
+### Urutan migration
+
+`supabase/migrations/` berisi perubahan untuk database yang dibuat dari versi `schema.sql` yang lebih lama. Project baru tidak perlu menjalankannya karena `schema.sql` sudah memuat semuanya. Untuk database lama, jalankan berurutan sesuai nama berkas, dan lewati yang sudah pernah dijalankan:
+
+1. `20261204_gallery_select_policy.sql`
+2. `20261205_kasir_transaction.sql`
+3. `20261205b_kasir_transaction_role_fix.sql`
+4. `20261206_booking_expense_gallery.sql`
+5. `20261207_media_prefix_tenant_guard.sql`
+6. `20261208_rent_invoices_payments.sql`
+7. `20261209_reports.sql`
+
+Migration baru ditambahkan dengan awalan tanggal agar urutan nama sama dengan urutan jalan. Setelah skema berubah, regenerasi tipe (`src/types/database.ts`).
+
+## Menambah uji
+
+- Buat `tests/<nama>.mjs`, impor yang perlu dari `../lib.mjs`, dan pakai `check(nama, kondisi, info)`.
+- Tambahkan namanya ke `TESTS` di `run-all.mjs`.
+- Beri awalan `UJI` pada semua data yang dibuat. Bila ada jenis data baru, tambahkan penghapusannya ke `cleanup.mjs`.
