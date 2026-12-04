@@ -70,6 +70,20 @@ export async function launchBrowser() {
   });
 }
 export const pathOf = (p) => new URL(p.url()).pathname;
+
+// Waits for a condition instead of a fixed pause. On timeout they return quietly: the check that
+// follows reports the failure with its own message.
+/** Waits until no <dialog open> is left (the server action finished and closed it). */
+export async function dialogGone(p, timeout = 10000) {
+  await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { timeout }).catch(() => {});
+  await p.waitForLoadState("networkidle").catch(() => {});
+}
+/** Waits until any element matching `selector` contains `text`. */
+export async function waitText(p, selector, text, timeout = 10000) {
+  await p
+    .waitForFunction(([sel, t]) => [...document.querySelectorAll(sel)].some((e) => e.textContent.includes(t)), [selector, text], { timeout })
+    .catch(() => {});
+}
 export const host = new URL(BASE).host;
 
 // ---------- dates (Asia/Jakarta) ----------

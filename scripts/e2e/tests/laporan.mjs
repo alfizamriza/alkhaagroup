@@ -1,5 +1,5 @@
 // Tahap 5 E2E: dashboards, reports, exports, activity log, RLS. Expected numbers are recomputed from raw tables.
-import { BASE, SA, creds, check, pathOf, db, launchBrowser, out, anon as anonClient } from "../lib.mjs";
+import { BASE, SA, creds, check, pathOf, db, launchBrowser, out, anon as anonClient, waitText } from "../lib.mjs";
 import readExcelFile from "read-excel-file/node";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -297,10 +297,10 @@ check("laporan: baris gaji UJI Gaji (gaji tetap, total)", gajiRow.includes(rpF(c
 check("laporan: kartu hunian dan tagihan belum lunas (usaha semua)", txt.includes("Tingkat hunian") && txt.includes(`${eCus.occ.rate.toLocaleString("id-ID")}%`) && txt.includes("UJI Penghuni T5"));
 await sa.getByRole("button", { name: "Rentang kustom" }).click();
 await sa.fill("#r-dari", "2026-12-10"); await sa.fill("#r-sampai", "2026-12-01");
-await sa.getByRole("button", { name: "Terapkan" }).click(); await sa.waitForTimeout(500);
+await sa.getByRole("button", { name: "Terapkan" }).click(); await waitText(sa, "main", "Tanggal akhir tidak boleh lebih awal");
 check("laporan: rentang terbalik ditolak di form", (await sa.textContent("main")).includes("Tanggal akhir tidak boleh lebih awal"));
 await sa.fill("#r-dari", "2025-01-01"); await sa.fill("#r-sampai", "2026-12-31");
-await sa.getByRole("button", { name: "Terapkan" }).click(); await sa.waitForTimeout(500);
+await sa.getByRole("button", { name: "Terapkan" }).click(); await waitText(sa, "main", "Rentang maksimal 366 hari");
 check("laporan: rentang > 366 hari ditolak di form", (await sa.textContent("main")).includes("Rentang maksimal 366 hari"));
 await go(sa, "/laporan?periode=rentang&dari=2025-01-01&sampai=2026-12-31");
 check("laporan: URL rentang > 366 hari -> pesan + kembali ke bulan ini", (await sa.textContent("main")).includes("Rentang maksimal 366 hari. Menampilkan bulan ini."));

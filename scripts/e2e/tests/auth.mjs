@@ -1,4 +1,4 @@
-import { BASE, SA, creds, check, launchBrowser, host } from "../lib.mjs";
+import { BASE, SA, creds, check, launchBrowser, host, waitText } from "../lib.mjs";
 const path = (p) => new URL(p.url()).pathname + new URL(p.url()).search;
 
 const browser = await launchBrowser();
@@ -120,9 +120,10 @@ for (const key of ["kasir", "kost"]) {
     sa.waitForRequest((r) => r.method() === "POST" && !!r.headers()["next-action"]),
     sa.locator("dialog[open] button[type=submit]").click(),
   ]);
-  await sa.waitForLoadState("networkidle");
-  await sa.waitForTimeout(600);
-  check("reset password (sama, valid) berhasil", (await sa.textContent("[role=status]"))?.includes("Password berhasil diubah"));
+  // Wait for this action's own message, not the notice left by the previous step.
+  await waitText(sa, "[role=status]", "Password berhasil diubah");
+  const shown = async (sel) => (await sa.locator(sel).allTextContents()).join(" | ");
+  check("reset password (sama, valid) berhasil", (await shown("[role=status]")).includes("Password berhasil diubah"), `status="${await shown("[role=status]")}" alert="${await shown("[role=alert]")}" dialog=${await sa.locator("dialog[open]").count()}`);
 
   const headers = { ...req.headers() };
   delete headers["content-length"];

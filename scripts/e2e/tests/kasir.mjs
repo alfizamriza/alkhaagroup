@@ -36,7 +36,7 @@ const sa = await login(SA);
 
 // payment method toggle
 await go(sa, "/pengaturan/metode-pembayaran");
-check("metode bayar: QRIS bertanda Wajib bukti foto", (await card(sa, "QRIS").textContent()).includes("Wajib bukti foto"));
+check("metode bayar: QRIS bertanda Wajib bukti foto", (await sa.locator("article", { hasText: "QRIS" }).filter({ hasNotText: "Midtrans" }).textContent()).includes("Wajib bukti foto"));
 check("metode bayar: Tunai tanpa tanda", !(await card(sa, "Tunai").textContent()).includes("Wajib bukti foto"));
 await sa.getByRole("button", { name: /^Tambah Metode/ }).click();
 await sa.fill("#f-name", "UJI Metode"); await sa.check("#f-requires_proof"); await submit(sa);

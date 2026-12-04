@@ -1,4 +1,4 @@
-import { BASE, SA, creds, check, pathOf, db, launchBrowser, out, anon as anonClient } from "../lib.mjs";
+import { BASE, SA, creds, check, pathOf, db, launchBrowser, out, anon as anonClient, dialogGone } from "../lib.mjs";
 
 const sdb = await db(SA);
 const anon = anonClient();
@@ -238,7 +238,8 @@ r = await kdb.from("expenses").select("id").eq("business", "barber"); check("RLS
 
 // ---------- Super Admin ----------
 await go(sa, "/pengaturan/tagihan-kost");
-await sa.fill("#r-due", "40"); await sa.getByRole("button", { name: "Simpan pengaturan" }).click(); await sa.waitForTimeout(1500);
+await sa.fill("#r-due", "40"); await sa.getByRole("button", { name: "Simpan pengaturan" }).click();
+await sa.waitForSelector("#r-due[aria-invalid=true]", { timeout: 10000 }).catch(() => {});
 check("pengaturan: jatuh tempo 40 ditolak", (await sa.locator("#r-due[aria-invalid=true]").count()) === 1);
 await sa.fill("#r-due", "3"); await sa.getByRole("button", { name: "Simpan pengaturan" }).click();
 await sa.waitForFunction(() => document.querySelector("main").textContent.includes("Pengaturan tagihan disimpan"), null, { timeout: 10000 });
@@ -256,11 +257,11 @@ await go(sa, "/kost/pengeluaran");
 check("SA: melihat pengeluaran admin kost dengan nama pencatat", (await sa.textContent("main")).includes("Uji Admin Kost"));
 await go(sa, `/kost/kamar/${R.UJ11}`);
 await sa.locator("button[aria-label^='Hapus foto']").first().click();
-await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click(); await sa.waitForTimeout(2500);
+await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click(); await dialogGone(sa);
 check("SA: hapus foto kamar", (await sdb.from("media_files").select("id").eq("ref_table", "rooms").eq("ref_id", R.UJ11)).data.length === 0);
 await go(sa, "/kost/galeri");
 await sa.locator("button[aria-label^='Hapus foto']").first().click();
-await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click(); await sa.waitForTimeout(2500);
+await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click(); await dialogGone(sa);
 check("SA: hapus foto galeri kost (baris + file)", (await sdb.from("media_files").select("id").eq("ref_table", "kost_gallery")).data.length === 0 && ((await sdb.storage.from("gallery").list("kost/gallery")).data ?? []).length === 0);
 
 await go(sa, "/pengaturan/akun");

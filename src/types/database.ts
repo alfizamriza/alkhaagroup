@@ -245,6 +245,33 @@ export type Database = {
         }
         Relationships: []
       }
+      booking_attempts: {
+        Row: {
+          booking_id: string
+          created_at: string
+          ip_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          created_at?: string
+          ip_hash: string
+        }
+        Update: {
+          booking_id?: string
+          created_at?: string
+          ip_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_attempts_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bookings: {
         Row: {
           barber_id: string | null
@@ -1444,6 +1471,7 @@ export type Database = {
         Args: {
           p_barber: string
           p_date: string
+          p_ip_hash?: string
           p_name: string
           p_notes?: string
           p_phone: string

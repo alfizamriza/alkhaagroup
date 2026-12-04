@@ -33,7 +33,7 @@ Hak akses ditegakkan di database lewat RLS. UI hanya menyembunyikan menu; jangan
 4. **Transaksi barber:** insert `barber_transactions` dulu, lalu `transaction_items`. Jangan hitung komisi, total, atau kunci harga di client. Trigger database yang menghitung `commission_amount`, `total`, dan memaksa harga sesuai katalog (kecuali `is_flexible_price`). Kasir tidak bisa edit atau hapus transaksi; koreksi dilakukan Super Admin.
 5. **Daftar tukang cukur untuk kasir** diambil dari view `barbers_pick` (tanpa kolom komisi). Tabel `barbers` hanya untuk Super Admin.
 6. **Booking publik (tanpa login):** pelanggan tidak boleh membaca atau menulis tabel langsung. Pakai hanya:
-   - RPC `create_booking`, `booked_slots`, `booking_config`
+   - RPC `create_booking`, `booked_slots`, `booking_config`. `create_booking` hanya lewat Server Action `/booking` (cek Turnstile, hash IP, lalu panggil dengan secret key di server); anon tidak punya hak execute sejak migration `20261211`
    - view `public_services`, `public_service_categories`, `public_barbers`
 7. **Status tagihan kost, status kamar, stok** diubah oleh trigger. Jangan update `rent_invoices.status`, `rooms.status` (saat penghuni masuk/keluar), atau `stock_items.quantity` manual dari aplikasi. Catat lewat `rent_payments`, `tenants`, `stock_movements`.
 8. **Laporan** memakai view `v_monthly_summary`, `v_barber_daily`, `v_rent_invoices`, `v_low_stock` (security invoker, mengikuti RLS). Export PDF dan Excel dibuat di server.
@@ -58,7 +58,11 @@ File `.env.local` (jangan di-commit):
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SECRET_KEY=
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
 ```
+
+`TURNSTILE_*` dipakai halaman `/booking` (dibaca di server). Lokal: kunci uji Cloudflare (lihat `.env.example`); produksi: kunci asli di Vercel. `TURNSTILE_SECRET_KEY` hanya di server, sama seperti `SUPABASE_SECRET_KEY`.
 
 ## Perintah
 

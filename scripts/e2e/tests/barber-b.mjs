@@ -1,4 +1,4 @@
-import { BASE, SA, creds, check, pathOf, db, launchBrowser, anon as anonClient } from "../lib.mjs";
+import { BASE, SA, creds, check, pathOf, db, launchBrowser, anon as anonClient, dialogGone } from "../lib.mjs";
 
 const sdb = await db(SA);
 const anon = anonClient();
@@ -29,14 +29,15 @@ const bookingDate = fitsToday ? today : jkt(new Date(Date.now() + 86400000));
 const slots = Object.fromEntries(["A", "B", "C", "D", "E", "F"].map((k, i) => [k, hm(first + i * step)]));
 console.log(`info  booking uji: ${bookingDate} ${slots.A}–${slots.F}`);
 for (const [k, time] of Object.entries(slots)) {
-  const r = await anon.rpc("create_booking", {
+  // anon cannot call create_booking since migration 20261211 (public page goes through a Server Action).
+  const r = await sdb.rpc("create_booking", {
     p_name: `UJI Booking ${k}`, p_phone: `08120000${["A","B","C","D","E","F"].indexOf(k)}11`, p_service: svc["TRJ Cut"],
     p_barber: k === "E" ? null : barberId, p_date: bookingDate, p_time: time, p_notes: k === "A" ? "UJI catatan rapikan samping" : null,
   });
   if (r.error) throw new Error(`create_booking ${k}: ${r.error.message}`);
   BK[k] = r.data;
 }
-check("setup: 6 booking dibuat lewat RPC publik create_booking", Object.keys(BK).length === 6);
+check("setup: 6 booking dibuat lewat RPC create_booking (Super Admin)", Object.keys(BK).length === 6);
 const bk = async (k) => (await sdb.from("bookings").select("status, transaction_id").eq("id", BK[k]).single()).data;
 
 const browser = await launchBrowser();
@@ -238,7 +239,9 @@ await go(sa, "/barber/galeri");
 check("SA: tombol hapus foto tampil", (await sa.locator("button[aria-label^='Hapus foto']").count()) === 1);
 await sa.locator("button[aria-label^='Hapus foto']").first().click();
 await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click();
-await sa.waitForTimeout(2500); await sa.waitForLoadState("networkidle");
+await dialogGone(sa);
+// The list re-renders after the dialog closes: wait for the photo to leave the page too.
+await sa.waitForFunction((sel) => document.querySelectorAll(sel).length === 0, "main li img", { timeout: 10000 }).catch(() => {});
 const gm2 = (await sdb.from("media_files").select("id").eq("ref_table", "barber_gallery")).data;
 const left = (await sdb.storage.from("gallery").list("barber/gallery")).data ?? [];
 check("SA: hapus foto galeri (baris + file)", gm2.length === 0 && left.length === 0 && (await sa.locator("main li img").count()) === 0, `rows=${gm2.length} files=${left.length}`);

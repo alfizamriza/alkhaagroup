@@ -33,7 +33,7 @@ const itemColor = trxA.transaction_items.find((i) => i.service_name === "Hair Co
 check("setup: transaksi A 340.000, komisi 40% (24.000 + 112.000)", Number(trxA.total) === 340000 && Number(itemCut.commission_amount) === 24000 && Number(itemColor.commission_amount) === 112000, JSON.stringify(trxA));
 
 const cfg = must(await anon.rpc("booking_config"), "cfg");
-const bookingId = must(await anon.rpc("create_booking", { p_name: "UJI Koreksi Booking", p_phone: "081299990001", p_service: svc["TRJ Cut"].id, p_barber: barberId, p_date: tomorrow, p_time: cfg.open_time, p_notes: null }), "booking");
+const bookingId = must(await sdb.rpc("create_booking", { p_name: "UJI Koreksi Booking", p_phone: "081299990001", p_service: svc["TRJ Cut"].id, p_barber: barberId, p_date: tomorrow, p_time: cfg.open_time, p_notes: null }), "booking");
 must(await sdb.rpc("set_booking_status", { p_booking_id: bookingId, p_status: "dikonfirmasi" }), "confirm");
 const trxB = await newTrx([{ service_id: svc["TRJ Gentleman"].id, qty: 1 }], { p_booking_id: bookingId });
 const bk = async () => must(await sdb.from("bookings").select("status, transaction_id").eq("id", bookingId).single(), "bk");

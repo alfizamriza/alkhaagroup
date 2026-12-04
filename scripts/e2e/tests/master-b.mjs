@@ -1,4 +1,4 @@
-import { BASE, SA, creds, check, pathOf, db, launchBrowser, anon as anonClient } from "../lib.mjs";
+import { BASE, SA, creds, check, pathOf, db, launchBrowser, anon as anonClient, dialogGone } from "../lib.mjs";
 
 const sdb = await db(SA);
 
@@ -106,7 +106,9 @@ check("foto: tampil di kartu daftar", ((await card(sa, "UJI Barber").locator("im
 await go(sa, `/pengaturan/tukang-cukur/${barber.id}`);
 await sa.locator("li button[aria-label^='Hapus foto']").first().click();
 await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click();
-await sa.waitForTimeout(2500); await sa.waitForLoadState("networkidle");
+await dialogGone(sa);
+// The list re-renders after the dialog closes: wait for the photo to leave the page too.
+await sa.waitForFunction((sel) => document.querySelectorAll(sel).length === 0, "li img", { timeout: 10000 }).catch(() => {});
 const pp2 = (await sdb.from("barbers").select("photo_path").eq("id", barber.id).single()).data.photo_path;
 const mf = (await sdb.from("media_files").select("id").eq("ref_table", "barbers").eq("ref_id", barber.id)).data;
 check("foto: hapus mengosongkan photo_path dan media_files", pp2 === null && mf.length === 0 && (await sa.locator("li img").count()) === 0, `photo_path=${pp2} media=${mf.length}`);

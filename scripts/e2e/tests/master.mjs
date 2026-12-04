@@ -1,4 +1,4 @@
-import { BASE, SA, creds, check, pathOf, launchBrowser } from "../lib.mjs";
+import { BASE, SA, creds, check, pathOf, launchBrowser, dialogGone, waitText } from "../lib.mjs";
 import { rlsChecks } from "./rls-checks.mjs";
 
 
@@ -132,11 +132,12 @@ check("foto: unggah tampil", uploaded);
 const src = uploaded ? await sa.locator("li img").first().getAttribute("src") : "";
 check("foto: disajikan lewat next/image dari gallery", !!src && decodeURIComponent(src).includes("/storage/v1/object/public/gallery/kost/rooms/"));
 await sa.setInputFiles('input[type=file]', { name: "bukan-foto.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
-await sa.waitForTimeout(800);
+await waitText(sa, "[role=alert]", "format harus JPG");
 check("foto: file bukan gambar ditolak", ((await sa.textContent("[role=alert]")) ?? "").includes("format harus JPG"));
 await sa.locator("li button[aria-label^='Hapus foto']").first().click();
 await sa.locator("dialog[open]").getByRole("button", { name: "Hapus" }).click();
-await sa.waitForTimeout(2500);
+await dialogGone(sa);
+await sa.waitForFunction(() => document.querySelectorAll("li img").length === 0, null, { timeout: 10000 }).catch(() => {});
 const alertText = (await sa.locator("[role=alert]").allTextContents()).join(" ");
 const photoCount = await sa.locator("li img").count();
 console.log(`info  hapus foto → foto tersisa: ${photoCount}; pesan: ${alertText || "-"}`);

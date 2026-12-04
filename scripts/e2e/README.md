@@ -1,6 +1,6 @@
 # Uji E2E dan RLS
 
-Uji regresi untuk Tahap 1 sampai 5 dan koreksi Super Admin. Uji ini menjalankan aplikasi sungguhan di browser (playwright-core dengan Edge atau Chrome yang sudah terpasang). Uji juga memeriksa RLS langsung ke Supabase dengan akun tiap role.
+Uji regresi untuk Tahap 1 sampai 6 dan koreksi Super Admin. Uji ini menjalankan aplikasi sungguhan di browser (playwright-core dengan Edge atau Chrome yang sudah terpasang). Uji juga memeriksa RLS langsung ke Supabase dengan akun tiap role.
 
 ```bash
 npm run build        # sekali, bila kode berubah
@@ -26,6 +26,7 @@ Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menj
 | `tests/kost-b.mjs` | Tahap 4B: tagihan, pembayaran, pengeluaran kost, galeri kost |
 | `tests/laporan.mjs` | Tahap 5: dashboard, laporan, export Excel dan PDF, slip gaji, log aktivitas, `report_*` ditolak untuk role lain |
 | `tests/koreksi.mjs` | Koreksi Super Admin: ubah item dan hapus transaksi, hapus pembayaran, batalkan dan hapus tagihan, ubah dan hapus pengeluaran, `guard_correction` menolak perubahan langsung, tabel `corrections`, laporan/PDF/Excel/slip, penolakan kasir, admin kost, dan anonim |
+| `tests/booking.mjs` | Tahap 6: halaman `/booking` tanpa login, Turnstile, validasi, jam direbut, kapasitas per jam, batas per IP, anon tidak bisa `create_booking` atau membaca `bookings`, booking muncul di daftar kasir |
 
 Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).
 
@@ -42,8 +43,11 @@ Salin `.env.test.example` menjadi `.env.test` di root project, lalu isi nilainya
 | `E2E_KASIR_*`, `E2E_KOST_*` | Akun uji "Uji Kasir" dan "Uji Admin Kost" |
 | `E2E_BROWSER_CHANNEL` | `msedge` (default) atau `chrome` |
 | `E2E_HEADLESS=false` | Tampilkan jendela browser |
+| `E2E_TURNSTILE=real` | Jangan pakai kunci uji Turnstile saat runner menjalankan `next start` (lihat di bawah) |
 
 Aplikasi yang diuji memakai `.env.local` saat `npm run build` dan `next start`. Pastikan `.env.local` dan `.env.test` menunjuk project Supabase yang sama.
+
+**Turnstile.** Saat runner menjalankan `next start` sendiri, ia memasang kunci uji Cloudflare (`TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`) yang selalu lolos, menimpa nilai di `.env.local`. Bila aplikasi sudah berjalan sebelum uji (misalnya `npm run dev`), uji `booking` memakai kunci milik aplikasi itu dan bisa gagal bila kuncinya asli.
 
 ## Aturan data uji
 
@@ -86,6 +90,7 @@ Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun bia
 6. `20261208_rent_invoices_payments.sql`
 7. `20261209_reports.sql`
 8. `20261210_corrections.sql`
+9. `20261211_booking_public.sql`
 
 Migration baru ditambahkan dengan awalan tanggal agar urutan nama sama dengan urutan jalan. Setelah skema berubah, regenerasi tipe (`src/types/database.ts`).
 

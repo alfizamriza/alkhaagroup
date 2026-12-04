@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 
 // Order matters: auth creates the test accounts on a fresh project.
-const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan", "koreksi"];
+const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan", "koreksi", "booking"];
 const only = process.argv.slice(2);
 const unknown = only.filter((t) => !TESTS.includes(t));
 if (unknown.length) {
@@ -38,8 +38,15 @@ if (!(await reachable())) {
     process.exit(2);
   }
   console.log(`Menjalankan "next start" di port ${u.port || 80} (perlu "npm run build" lebih dulu)…`);
+  // Cloudflare Turnstile test keys (always pass) unless E2E_TURNSTILE=real. Process env wins over
+  // .env.local, and the page reads TURNSTILE_SITE_KEY at request time, so no rebuild is needed.
+  const turnstile =
+    process.env.E2E_TURNSTILE === "real"
+      ? {}
+      : { TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" };
   server = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-p", u.port || "80"], {
     cwd: root,
+    env: { ...process.env, ...turnstile },
     stdio: ["ignore", "ignore", "inherit"],
   });
   const until = Date.now() + 60_000;

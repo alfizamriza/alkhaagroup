@@ -67,10 +67,10 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 ## Tahap 6 — Booking publik
 
-- [ ] Halaman `/booking` tanpa login: pilih layanan, tukang cukur (opsional), tanggal, jam, isi nama dan nomor WhatsApp
-- [ ] Jam terisi ditampilkan lewat `booked_slots`; pengiriman lewat `create_booking`
-- [ ] Halaman sukses dan pesan error ramah (jam penuh, di luar jam buka, batas booking)
-- [ ] Perlindungan spam tambahan (misalnya Cloudflare Turnstile) dan rate limit di sisi server
+- [x] Halaman `/booking` tanpa login: pilih layanan, tukang cukur (opsional), tanggal, jam, isi nama dan nomor WhatsApp
+- [x] Jam terisi ditampilkan lewat `booked_slots`; pengiriman lewat `create_booking`. Migration `20261211_booking_public.sql`: kapasitas per jam = jumlah tukang cukur aktif, `booked_slots` mengembalikan jam penuh, jam harus sesuai grid slot
+- [x] Halaman sukses dan pesan error ramah (jam penuh, di luar jam buka, batas booking)
+- [x] Perlindungan spam tambahan (misalnya Cloudflare Turnstile) dan rate limit di sisi server: Turnstile diverifikasi di Server Action, maksimal 5 booking per jam per IP (hash HMAC di `booking_attempts`), batas 3 booking aktif per nomor tetap. Anon tidak lagi punya hak execute `create_booking`. Env: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (produksi: kunci asli di Vercel)
 
 **Selesai bila:** pelanggan tanpa akun bisa booking, booking muncul di daftar kasir, dan akses langsung ke tabel `bookings` dari klien anonim ditolak.
 
