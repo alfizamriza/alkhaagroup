@@ -1340,6 +1340,90 @@ export type Database = {
         Args: { p_booking_id: string; p_transaction_id: string }
         Returns: undefined
       }
+      report_barbers: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          barber_id: string
+          barber_name: string
+          commission_type: Database["public"]["Enums"]["commission_type"]
+          commission_value: number
+          faktor_gaji: number
+          gaji_tetap: number
+          is_active: boolean
+          jumlah_transaksi: number
+          komisi: number
+          pendapatan: number
+          total: number
+        }[]
+      }
+      report_expense_categories: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          business: Database["public"]["Enums"]["business_type"]
+          category_name: string
+          jumlah: number
+          nominal: number
+        }[]
+      }
+      report_guard: {
+        Args: { p_from: string; p_to: string }
+        Returns: undefined
+      }
+      report_kost_rooms: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          jumlah: number
+          nominal: number
+          room_id: string
+          room_number: string
+        }[]
+      }
+      report_occupancy: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          hari: number
+          hari_kamar_terisi: number
+          hari_kamar_tersedia: number
+          kamar: number
+          tingkat: number
+        }[]
+      }
+      report_payment_methods: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          business: Database["public"]["Enums"]["business_type"]
+          jumlah: number
+          method_name: string
+          nominal: number
+        }[]
+      }
+      report_services: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          category_name: string
+          pendapatan: number
+          qty: number
+          service_name: string
+        }[]
+      }
+      report_totals: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          business: Database["public"]["Enums"]["business_type"]
+          laba: number
+          pemasukan: number
+          pengeluaran: number
+        }[]
+      }
+      report_trend: {
+        Args: { p_from: string; p_grain: string; p_to: string }
+        Returns: {
+          business: Database["public"]["Enums"]["business_type"]
+          pemasukan: number
+          pengeluaran: number
+          period: string
+        }[]
+      }
       set_booking_status: {
         Args: {
           p_booking_id: string

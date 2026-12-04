@@ -22,10 +22,12 @@ export const ROLE_HOME: Record<Role, string> = {
 
 /** Path prefix -> roles allowed. First match wins; unlisted app paths are super_admin only. */
 const ACCESS_RULES: { prefix: string; roles: readonly Role[] }[] = [
-  { prefix: "/dashboard", roles: ["super_admin"] },
+  // Every role has a dashboard; the page renders the part that belongs to the role.
+  { prefix: "/dashboard", roles: ["super_admin", "kasir_barber", "admin_kost"] },
   { prefix: "/barber", roles: ["super_admin", "kasir_barber"] },
   { prefix: "/kost", roles: ["super_admin", "admin_kost"] },
   { prefix: "/keuangan", roles: ["super_admin"] },
+  { prefix: "/laporan", roles: ["super_admin"] },
   { prefix: "/pengaturan", roles: ["super_admin"] },
 ];
 

@@ -1,4 +1,4 @@
-import { ArrowRight, BedDouble, CalendarClock, CreditCard, FileClock, FolderTree, Layers, Package, Receipt, Scissors, Sofa, UserRound, Users } from "lucide-react";
+import { ArrowRight, BedDouble, CalendarClock, CreditCard, FileClock, FolderTree, History, Layers, Package, Receipt, Scissors, Sofa, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionTitle } from "@/components/ui/card";
@@ -14,6 +14,7 @@ const GROUPS = [
       { href: "/pengaturan/akun", label: "Akun", desc: "Pengguna, role, password", icon: Users },
       { href: "/pengaturan/metode-pembayaran", label: "Metode Pembayaran", desc: "Tunai, transfer, QRIS", icon: CreditCard },
       { href: "/pengaturan/kategori-pengeluaran", label: "Kategori Pengeluaran", desc: "Per usaha: kost dan barber", icon: Receipt },
+      { href: "/pengaturan/log-aktivitas", label: "Log Aktivitas", desc: "Siapa mengubah apa dan kapan", icon: History },
     ],
   },
   {

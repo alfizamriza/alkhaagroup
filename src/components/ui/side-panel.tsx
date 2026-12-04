@@ -34,7 +34,7 @@ export function PanelStat({
       <span className="text-xs text-white/60">{label}</span>
       <span
         className={cx(
-          "text-3xl font-light leading-none tracking-tight tabular-nums",
+          "whitespace-nowrap text-2xl font-light leading-none tracking-tight tabular-nums sm:text-3xl",
           highlighted ? "text-accent" : "text-white",
         )}
       >

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
+import { TodayHighlight } from "@/components/layout/today-highlight";
 import { TopBar } from "@/components/layout/top-bar";
 import { requireRole } from "@/lib/auth/session";
 import { ROLE_LABEL } from "@/lib/auth/roles";
@@ -25,9 +26,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col gap-6">
         <TopBar
           user={{ name: profile.fullName, roleLabel: ROLE_LABEL[profile.role], email: profile.email }}
-          // Sample highlight (Tahap 0). Real summary comes from the database in Tahap 5.
+          // Counts from the database, per role; streamed so the page does not wait for them.
           todayHighlight={
-            profile.role === "super_admin" ? "3 booking · 3 tagihan belum lunas" : undefined
+            <Suspense fallback="…">
+              <TodayHighlight role={profile.role} />
+            </Suspense>
           }
         />
         <main className="flex-1">{children}</main>

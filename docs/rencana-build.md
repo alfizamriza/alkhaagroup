@@ -57,11 +57,11 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 ## Tahap 5 — Dashboard dan laporan
 
-- [ ] Dashboard Super Admin: pemasukan, pengeluaran, laba per usaha dan gabungan, kamar terisi/kosong, tagihan belum lunas, stok menipis, grafik bulanan
-- [ ] Dashboard terbatas untuk kasir (ringkasan harian) dan admin kost
-- [ ] Laporan harian, bulanan, tahunan; laporan komisi tukang cukur; laporan tagihan kost; laba rugi
-- [ ] Export PDF dan Excel (di server)
-- [ ] Halaman log aktivitas (Super Admin)
+- [x] Dashboard Super Admin: pemasukan, pengeluaran, laba per usaha dan gabungan, kamar terisi/kosong, tagihan belum lunas, stok menipis, grafik bulanan (`/dashboard`, data dari `v_monthly_summary`, `v_low_stock`, `v_rent_invoices`)
+- [x] Dashboard terbatas untuk kasir (ringkasan harian tanpa komisi) dan admin kost (kamar, tagihan, kontrak); `/dashboard` menampilkan bagian sesuai role
+- [x] Laporan harian, bulanan, tahunan; laporan komisi tukang cukur; laporan tagihan kost; laba rugi (`/laporan`, Super Admin; periode bulan ini, bulan lalu, pilih bulan, rentang kustom sampai 366 hari; fungsi `report_*` dari migration `20261209`)
+- [x] Export PDF dan Excel (di server): `/api/laporan/excel`, `/api/laporan/pdf`, slip gaji `/api/laporan/slip` (write-excel-file, jspdf, jspdf-autotable)
+- [x] Halaman log aktivitas (Super Admin): `/pengaturan/log-aktivitas`; log hanya bisa dibaca, tidak bisa diubah atau dihapus (migration `20261209`)
 
 **Selesai bila:** angka dashboard cocok dengan hitungan manual dari data uji, dan file PDF/Excel terbuka dengan benar.
 
@@ -100,6 +100,8 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 - Admin kost tidak bisa mengubah atau menghapus `rent_payments`
 - Klien anonim hanya bisa memakai RPC booking dan view `public_*`
 - Akun nonaktif tidak bisa membaca data apa pun
+- Fungsi `report_*` ditolak (42501) untuk kasir, admin kost, dan anonim; `/laporan` dan `/api/laporan/*` ditolak selain Super Admin
+- `activity_logs` tidak bisa ditambah, diubah, atau dihapus lewat API oleh role mana pun (termasuk Super Admin)
 
 ### Tugas wajib sebelum rilis
 
@@ -120,3 +122,5 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 - Data pelanggan barber dan riwayat kunjungan
 - Deposit kost: pencatatan pengembalian
 - Pengurangan stok otomatis per layanan
+- Export laporan untuk kasir (rekap harian barber) dan admin kost (laporan kost). Saat ini `/laporan` dan semua endpoint export hanya untuk Super Admin; kasir dan admin kost melihat ringkasannya di dashboard masing-masing
+- Riwayat perubahan gaji tetap per tukang cukur. Saat ini laporan gaji dan slip memakai `commission_value` saat laporan dibuat, sehingga gaji tetap di laporan periode lalu ikut berubah bila nilainya diganti (komisi persen dan nominal tidak terpengaruh karena tersimpan per item saat transaksi)

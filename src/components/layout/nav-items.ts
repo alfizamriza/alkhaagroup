@@ -1,9 +1,9 @@
 import {
   BedDouble,
+  ChartColumn,
   LayoutGrid,
   Scissors,
   Settings,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,6 +22,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: LayoutGrid, ready: true },
   { href: "/barber/kasir", match: "/barber", label: "Barber", icon: Scissors, ready: true },
   { href: "/kost", match: "/kost", label: "Kost", icon: BedDouble, ready: true },
-  { href: "/keuangan", match: "/keuangan", label: "Keuangan", icon: Wallet, ready: false },
+  { href: "/laporan", match: "/laporan", label: "Laporan", icon: ChartColumn, ready: true },
   { href: "/pengaturan", match: "/pengaturan", label: "Pengaturan", icon: Settings, ready: true },
 ];

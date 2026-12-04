@@ -1,6 +1,6 @@
 import { Bell, CalendarDays } from "lucide-react";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { formatDate } from "@/lib/format";
 import { UserMenu } from "./user-menu";
 
@@ -13,7 +13,7 @@ async function TodayLabel() {
 type TopBarProps = {
   user: { name: string; roleLabel: string; email: string | null };
   /** Short highlight for today, shown in the lime segment (e.g. "3 booking · 2 tagihan jatuh tempo"). */
-  todayHighlight?: string;
+  todayHighlight?: ReactNode;
 };
 
 /** Logo, dark pill with today's info, then notification and avatar buttons. */
