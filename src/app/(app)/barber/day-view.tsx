@@ -1,4 +1,5 @@
 import { ExternalLink, Receipt } from "lucide-react";
+import type { ReactNode } from "react";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatRupiah, formatTime } from "@/lib/format";
@@ -40,16 +41,19 @@ export function DayRecapCard({ recap, title }: { recap: DayRecap; title: string 
   );
 }
 
-/** Read-only list. No edit or delete actions here (CLAUDE.md rule 4; corrections are a Super Admin task). */
+/** Transaction list. Read-only for the kasir (CLAUDE.md rule 4); the Super Admin page passes correction actions. */
 export function DayTransactionList({
   rows,
   proofUrls,
   emptyText,
+  actions,
 }: {
   rows: DayTransaction[];
   /** Signed URLs by proof path (Super Admin page only). */
   proofUrls?: Record<string, string>;
   emptyText: string;
+  /** Super Admin only: correction buttons per transaction. */
+  actions?: (t: DayTransaction) => ReactNode;
 }) {
   if (rows.length === 0) {
     return (
@@ -89,7 +93,7 @@ export function DayTransactionList({
                 </li>
               ))}
             </ul>
-            {(commission !== undefined || t.proofPath) && (
+            {(commission !== undefined || t.proofPath || actions) && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs">
                 {commission !== undefined && <span className="text-muted">Komisi {formatRupiah(commission)}</span>}
                 {t.proofPath &&
@@ -105,6 +109,7 @@ export function DayTransactionList({
                   ) : (
                     <span className="text-danger">Bukti tidak bisa dimuat</span>
                   ))}
+                {actions?.(t)}
               </div>
             )}
           </li>

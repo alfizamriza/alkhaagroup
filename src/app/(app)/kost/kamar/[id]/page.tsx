@@ -100,6 +100,7 @@ export default async function RoomPage({ params, searchParams }: PageProps<"/kos
           <Card>
             <SectionTitle subtitle={`${invoices.length} tagihan`}>Tagihan penghuni</SectionTitle>
             <InvoiceList
+              canCorrect={profile.role === "super_admin"}
               invoices={invoices}
               methods={methods}
               proofFolder={kostProofFolder(profile.id)}

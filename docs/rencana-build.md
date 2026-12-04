@@ -105,10 +105,11 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 ### Tugas wajib sebelum rilis
 
-- [ ] Koreksi transaksi oleh Super Admin (hapus transaksi dengan konfirmasi dan tercatat di log aktivitas; ubah qty/harga item)
-- [ ] Koreksi pengeluaran oleh Super Admin (ubah atau hapus pengeluaran dengan konfirmasi, tercatat di log aktivitas)
-- [ ] Koreksi tagihan dan pembayaran kost oleh Super Admin (ubah nominal atau tanggal tagihan, hapus tagihan salah buat, hapus atau ubah pembayaran salah catat; dengan konfirmasi, tercatat di log aktivitas). Admin kost tidak punya hak ubah tagihan sejak migration `20261208`; status tagihan selalu dihitung ulang oleh trigger
-- [ ] Koreksi penghuni oleh Super Admin (ubah data penghuni yang sudah selesai, salah kamar, salah tanggal akhir; dengan konfirmasi, tercatat di log aktivitas). Trigger `guard_tenant_write` saat ini menolak pindah kamar dan pengaktifan ulang untuk semua role
+- [x] Koreksi transaksi oleh Super Admin (hapus transaksi dengan konfirmasi dan tercatat di log aktivitas; ubah qty/harga item). Migration `20261210_corrections.sql`: fungsi `correct_delete_transaction` dan `correct_update_transaction_item`, alasan wajib, tercatat di tabel `corrections` (before/after). Harga item mengikuti katalog saat ini (kecuali layanan fleksibel) dan komisi dihitung ulang dengan aturan bagi hasil saat ini; trigger komisi tidak diubah. Booking dari transaksi yang dihapus kembali `dikonfirmasi`
+- [x] Koreksi pengeluaran oleh Super Admin (ubah atau hapus pengeluaran dengan konfirmasi, tercatat di log aktivitas). Fungsi `correct_update_expense` dan `correct_delete_expense`
+- [x] Koreksi tagihan dan pembayaran kost oleh Super Admin, sebagian: hapus pembayaran salah catat (`correct_delete_rent_payment`), batalkan tagihan (`correct_cancel_rent_invoice`, tagihan tetap tersimpan dan tidak dibuat ulang) dan hapus tagihan (`correct_delete_rent_invoice`), keduanya hanya untuk tagihan tanpa pembayaran. **Belum dikerjakan:** ubah nominal atau tanggal tagihan dan ubah pembayaran (sementara: hapus lalu catat ulang)
+- [ ] Sisa koreksi tagihan dan pembayaran kost: ubah nominal atau tanggal tagihan, ubah pembayaran (dengan alasan, tercatat di `corrections`). Admin kost tidak punya hak ubah tagihan sejak migration `20261208`; status tagihan selalu dihitung ulang oleh trigger
+- [ ] Koreksi penghuni oleh Super Admin (belum dikerjakan; tidak termasuk migration `20261210`) (ubah data penghuni yang sudah selesai, salah kamar, salah tanggal akhir; dengan konfirmasi, tercatat di log aktivitas). Trigger `guard_tenant_write` saat ini menolak pindah kamar dan pengaktifan ulang untuk semua role
 
 ### Known issue (tinjau sebelum rilis)
 
@@ -123,4 +124,6 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 - Deposit kost: pencatatan pengembalian
 - Pengurangan stok otomatis per layanan
 - Export laporan untuk kasir (rekap harian barber) dan admin kost (laporan kost). Saat ini `/laporan` dan semua endpoint export hanya untuk Super Admin; kasir dan admin kost melihat ringkasannya di dashboard masing-masing
+- Tutup buku per bulan. Saat ini koreksi pada data bulan lalu tetap diizinkan, dengan dua pengaman: peringatan di dialog koreksi dan daftar "Koreksi pada periode ini" di `/laporan`, PDF, Excel, dan slip gaji. Tutup buku akan menolak koreksi pada bulan yang sudah ditutup
+- Pertimbangkan guard UPDATE pada `barber_transactions` (kolom selain `total` dari trigger). Saat ini `guard_correction` menjaga DELETE transaksi serta UPDATE/DELETE item, tetapi UPDATE langsung pada baris transaksi oleh Super Admin (mis. metode bayar, nama pelanggan) belum lewat menu Koreksi
 - Riwayat perubahan gaji tetap per tukang cukur. Saat ini laporan gaji dan slip memakai `commission_value` saat laporan dibuat, sehingga gaji tetap di laporan periode lalu ikut berubah bila nilainya diganti (komisi persen dan nominal tidak terpengaruh karena tersimpan per item saat transaksi)

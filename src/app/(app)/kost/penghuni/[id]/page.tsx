@@ -51,6 +51,7 @@ export default async function TenantPage({ params }: PageProps<"/kost/penghuni/[
       <Card>
         <SectionTitle subtitle={`${invoices.length} tagihan`}>Tagihan</SectionTitle>
         <InvoiceList
+          canCorrect={profile.role === "super_admin"}
           invoices={invoices}
           methods={methods}
           proofFolder={kostProofFolder(profile.id)}

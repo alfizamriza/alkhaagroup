@@ -1,5 +1,7 @@
 import "server-only";
 import writeXlsxFile from "write-excel-file/node";
+import { correctionTitle } from "@/lib/correction";
+import { formatDateTime } from "@/lib/format";
 import type { ReportData } from "@/lib/report-data";
 import { BUSINESS_LABEL } from "@/lib/report-period";
 import { ORG_NAME, SALARY_NOTE, commissionText, generatedLabel, occupancyFormula, periodText, salaryFormula, usahaLabel } from "./common";
@@ -151,6 +153,28 @@ export async function buildExcel(data: ReportData): Promise<Buffer> {
       generated,
       [head("Usaha", "Kategori", "Jumlah", "Nominal"), ...data.expenseCategories.map((c) => [txt(BUSINESS_LABEL[c.business]), txt(c.name), num(c.count), rp(c.amount)])],
       [12, 26, 10, 18],
+    ),
+  );
+
+  sheets.push(
+    sheet(
+      "Koreksi",
+      "Koreksi pada periode ini (angka di sheet lain sudah memakai hasil koreksi)",
+      data,
+      generated,
+      [
+        head("Koreksi", "Usaha", "Selisih", "Selisih komisi", "Oleh", "Waktu", "Alasan"),
+        ...data.corrections.map((c) => [
+          txt(correctionTitle(c)),
+          txt(BUSINESS_LABEL[c.business]),
+          c.amountDelta === null ? txt("-") : rp(c.amountDelta),
+          c.commissionDelta === null ? txt("-") : rp(c.commissionDelta),
+          txt(c.by),
+          txt(`${formatDateTime(c.createdAt)} WIB`),
+          txt(c.reason),
+        ]),
+      ],
+      [40, 10, 16, 16, 18, 20, 50],
     ),
   );
 

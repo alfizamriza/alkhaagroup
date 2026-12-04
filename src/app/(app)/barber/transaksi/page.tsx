@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BarberTabs } from "../barber-tabs";
 import { loadDayTransactions, recapOf } from "../day-data";
 import { DayRecapCard, DayTransactionList } from "../day-view";
+import { TransactionCorrection } from "../transaction-correction";
 
 export const metadata: Metadata = { title: "Semua Transaksi · Alkhaa Group" };
 
@@ -21,7 +22,7 @@ function shiftDate(date: string, days: number) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(d);
 }
 
-/** Super Admin: transactions of any day, with commission and payment proof (view only in Bagian A). */
+/** Super Admin: transactions of any day, with commission, payment proof and corrections. */
 export default async function TransactionsPage({ searchParams }: PageProps<"/barber/transaksi">) {
   const profile = await requireRole("super_admin");
   const sp = await searchParams;
@@ -73,11 +74,16 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/bar
         }
       />
       <p className="text-xs text-muted">
-        Koreksi transaksi (hapus, ubah qty atau harga) belum tersedia; dijadwalkan sebelum rilis.
+        Koreksi (ubah item atau hapus) wajib disertai alasan dan tercatat di laporan serta log aktivitas.
       </p>
       <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
         <DayRecapCard recap={recapOf(rows, true)} title={date === today ? "Rekap hari ini" : "Rekap"} />
-        <DayTransactionList rows={rows} proofUrls={proofUrls} emptyText="Tidak ada transaksi pada tanggal ini" />
+        <DayTransactionList
+          rows={rows}
+          proofUrls={proofUrls}
+          emptyText="Tidak ada transaksi pada tanggal ini"
+          actions={(t) => <TransactionCorrection trx={t} />}
+        />
       </div>
     </div>
   );

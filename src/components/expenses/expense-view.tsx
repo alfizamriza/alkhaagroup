@@ -1,7 +1,8 @@
 "use client";
 
-import { ExternalLink, Plus, Receipt } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Receipt, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CorrectionConfirm, CorrectionWarning, ReasonField } from "@/components/corrections/correction-confirm";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +12,8 @@ import { PillButton } from "@/components/ui/pill-button";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { formatDate, formatRupiah } from "@/lib/format";
 import type { ActionState } from "@/lib/action-state";
+import { pastMonthWarning } from "@/lib/correction";
+import { deleteExpense, updateExpense } from "@/lib/correction-actions";
 import { useFormAction } from "@/lib/use-form-action";
 
 export type ExpenseRow = {
@@ -19,6 +22,7 @@ export type ExpenseRow = {
   amount: number;
   description: string | null;
   category: string;
+  categoryId: string | null;
   by: string;
   receiptUrl: string | null;
   hasReceipt: boolean;
@@ -34,11 +38,14 @@ type Props = {
   /** Server action for this business (saveBarberExpense or saveKostExpense). */
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   businessLabel: string;
+  /** Super Admin: show Ubah / Hapus (corrections with a reason). */
+  canCorrect?: boolean;
 };
 
-/** Read-only list plus an add form. No edit or delete here (corrections are a Super Admin task before release). */
-export function ExpenseView({ rows, categories, receiptFolder, today, minDate, action, businessLabel }: Props) {
+/** List plus an add form. Kasir and admin kost only add; the Super Admin can correct (Ubah / Hapus with a reason). */
+export function ExpenseView({ rows, categories, receiptFolder, today, minDate, action, businessLabel, canCorrect = false }: Props) {
   const [open, setOpen] = useState(false);
+  const [correcting, setCorrecting] = useState<{ kind: "edit" | "delete"; row: ExpenseRow } | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -95,10 +102,62 @@ export function ExpenseView({ rows, categories, receiptFolder, today, minDate, a
                 ) : (
                   <span className="text-xs text-danger">Nota tidak bisa dimuat</span>
                 ))}
+              {canCorrect && (
+                <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                  {(["edit", "delete"] as const).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => {
+                        setNotice(null);
+                        setCorrecting({ kind, row: r });
+                      }}
+                      aria-label={`${kind === "edit" ? "Ubah" : "Hapus"} pengeluaran ${r.category} ${formatRupiah(r.amount)}`}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-chip bg-bg px-3 text-xs font-semibold hover:bg-line"
+                    >
+                      {kind === "edit" ? <Pencil className="size-4" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
+                      {kind === "edit" ? "Ubah" : "Hapus"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
+
+      <Dialog
+        open={!!correcting}
+        onClose={() => setCorrecting(null)}
+        title={correcting?.kind === "edit" ? "Ubah pengeluaran" : "Hapus pengeluaran?"}
+        description={correcting ? `${correcting.row.category} · ${formatDate(`${correcting.row.date}T12:00:00+07:00`)} · ${formatRupiah(correcting.row.amount)}` : undefined}
+      >
+        {correcting?.kind === "delete" && (
+          <CorrectionConfirm
+            key={correcting.row.id}
+            warnings={[pastMonthWarning([correcting.row.date], today), "Foto nota tetap disimpan."]}
+            confirmLabel="Hapus pengeluaran"
+            danger
+            onConfirm={(reason) => deleteExpense({ id: correcting.row.id, reason })}
+            onDone={(m) => {
+              setCorrecting(null);
+              if (m) setNotice(m);
+            }}
+          />
+        )}
+        {correcting?.kind === "edit" && (
+          <EditExpenseForm
+            key={correcting.row.id}
+            row={correcting.row}
+            categories={categories}
+            today={today}
+            onDone={(m) => {
+              setCorrecting(null);
+              if (m) setNotice(m);
+            }}
+          />
+        )}
+      </Dialog>
 
       <Dialog open={open} onClose={() => setOpen(false)} title={`Catat pengeluaran ${businessLabel}`}>
         {open && (
@@ -179,6 +238,66 @@ function ExpenseForm({
       <input type="hidden" name="receipt_path" value={receipt.status === "ready" ? (receipt.path ?? "") : ""} />
       <PillButton type="submit" disabled={pending || receipt.status === "uploading"} className="mt-2 w-full">
         {pending ? "Menyimpan…" : "Simpan pengeluaran"}
+      </PillButton>
+    </form>
+  );
+}
+
+/** Super Admin correction of one expense (correct_update_expense). The receipt photo is not changed. */
+function EditExpenseForm({
+  row,
+  categories,
+  today,
+  onDone,
+}: {
+  row: ExpenseRow;
+  categories: { id: string; name: string }[];
+  today: string;
+  onDone: (m?: string) => void;
+}) {
+  const [state, onSubmit, pending] = useFormAction(updateExpense);
+  const [date, setDate] = useState(row.date);
+  const called = useRef(false);
+  useEffect(() => {
+    if (state.ok && !called.current) {
+      called.current = true;
+      onDone(state.message);
+    }
+  }, [state, onDone]);
+  const err = state.fieldErrors ?? {};
+  const a = (k: string) => (err[k] ? { "aria-invalid": true, "aria-describedby": `x-${k}-error` } : {});
+  // The current category stays selectable even if it was deactivated later.
+  const options = row.categoryId && !categories.some((c) => c.id === row.categoryId) ? [{ id: row.categoryId, name: `${row.category} (nonaktif)` }, ...categories] : categories;
+  const past = pastMonthWarning([row.date, date], today);
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="id" value={row.id} />
+      {state.message && !state.ok && <FormMessage tone="error">{state.message}</FormMessage>}
+      <Field label="Kategori" htmlFor="x-category_id" error={err.category_id}>
+        <Select id="x-category_id" name="category_id" defaultValue={row.categoryId ?? ""} {...a("category_id")}>
+          {options.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Jumlah" htmlFor="x-amount" error={err.amount}>
+          <RupiahInput id="x-amount" name="amount" defaultValue={row.amount} {...a("amount")} />
+        </Field>
+        <Field label="Tanggal" htmlFor="x-expense_date" error={err.expense_date}>
+          <Input id="x-expense_date" name="expense_date" type="date" value={date} onChange={(e) => setDate(e.target.value)} max={today} {...a("expense_date")} />
+        </Field>
+      </div>
+      <Field label="Keterangan (opsional)" htmlFor="x-description" error={err.description}>
+        <Input id="x-description" name="description" maxLength={300} defaultValue={row.description ?? ""} {...a("description")} />
+      </Field>
+      {past && <CorrectionWarning>{past}</CorrectionWarning>}
+      <ReasonField id="x-reason" error={err.reason} />
+      <PillButton type="submit" disabled={pending} className="mt-2 w-full">
+        {pending ? "Menyimpan…" : "Simpan koreksi"}
       </PillButton>
     </form>
   );

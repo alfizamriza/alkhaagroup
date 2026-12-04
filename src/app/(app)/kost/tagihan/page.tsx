@@ -106,6 +106,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/kost/ta
       </nav>
 
       <InvoiceList
+        canCorrect={profile.role === "super_admin"}
         invoices={invoices}
         methods={methods}
         proofFolder={kostProofFolder(profile.id)}

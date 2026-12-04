@@ -10,7 +10,8 @@ import { StatusDot, type StatusTone } from "@/components/ui/status-dot";
 import { requireRole } from "@/lib/auth/session";
 import { isIsoDate, jakartaDayRange } from "@/lib/barber-day";
 import { cx } from "@/lib/cx";
-import { formatDateTime } from "@/lib/format";
+import { CORRECTION_ACTION_LABEL, CORRECTION_TABLE_LABEL } from "@/lib/correction";
+import { formatDateTime, formatRupiah } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Log Aktivitas · Alkhaa Group" };
@@ -40,6 +41,7 @@ const TABLE_LABEL: Record<string, string> = {
   stock_movements: "Pergerakan stok",
   expenses: "Pengeluaran",
   media_files: "Foto dan dokumen",
+  corrections: "Koreksi (dengan alasan)",
 };
 
 const ACTIONS: Record<string, { label: string; tone: StatusTone }> = {
@@ -208,6 +210,19 @@ export default async function ActivityLogPage({ searchParams }: PageProps<"/peng
                   Oleh <span className="font-semibold text-ink">{l.user_id ? (userName.get(l.user_id) ?? "Akun terhapus") : "Sistem"}</span>
                   {l.record_id ? ` · ID ${l.record_id}` : ""}
                 </p>
+                {l.table_name === "corrections" && newRow && (
+                  <p className="mt-2 rounded-[12px] bg-bg px-3 py-2 text-xs">
+                    <span className="font-semibold">
+                      {CORRECTION_ACTION_LABEL[newRow.action as keyof typeof CORRECTION_ACTION_LABEL] ?? String(newRow.action)}{" "}
+                      {(CORRECTION_TABLE_LABEL[String(newRow.table_name)] ?? String(newRow.table_name)).toLowerCase()}
+                    </span>
+                    {typeof newRow.amount_delta === "number" || typeof newRow.amount_delta === "string"
+                      ? ` · selisih ${formatRupiah(Number(newRow.amount_delta))}`
+                      : ""}
+                    {" · alasan: "}
+                    <span className="italic">{String(newRow.reason ?? "")}</span>
+                  </p>
+                )}
                 {diff.length > 0 && (
                   <details className="mt-2 text-xs">
                     <summary className="cursor-pointer select-none font-semibold">

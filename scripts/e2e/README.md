@@ -1,6 +1,6 @@
 # Uji E2E dan RLS
 
-Uji regresi untuk Tahap 1 sampai 5. Uji ini menjalankan aplikasi sungguhan di browser (playwright-core dengan Edge atau Chrome yang sudah terpasang). Uji juga memeriksa RLS langsung ke Supabase dengan akun tiap role.
+Uji regresi untuk Tahap 1 sampai 5 dan koreksi Super Admin. Uji ini menjalankan aplikasi sungguhan di browser (playwright-core dengan Edge atau Chrome yang sudah terpasang). Uji juga memeriksa RLS langsung ke Supabase dengan akun tiap role.
 
 ```bash
 npm run build        # sekali, bila kode berubah
@@ -25,6 +25,7 @@ Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menj
 | `tests/kost-a.mjs` | Tahap 4A: denah kamar, penghuni, dokumen penghuni |
 | `tests/kost-b.mjs` | Tahap 4B: tagihan, pembayaran, pengeluaran kost, galeri kost |
 | `tests/laporan.mjs` | Tahap 5: dashboard, laporan, export Excel dan PDF, slip gaji, log aktivitas, `report_*` ditolak untuk role lain |
+| `tests/koreksi.mjs` | Koreksi Super Admin: ubah item dan hapus transaksi, hapus pembayaran, batalkan dan hapus tagihan, ubah dan hapus pengeluaran, `guard_correction` menolak perubahan langsung, tabel `corrections`, laporan/PDF/Excel/slip, penolakan kasir, admin kost, dan anonim |
 
 Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).
 
@@ -60,6 +61,8 @@ Aplikasi yang diuji memakai `.env.local` saat `npm run build` dan `next start`. 
 1. Menghapus data uji, termasuk yang tidak boleh dihapus lewat aplikasi (misalnya transaksi barber setelah trigger `guard_correction` ada).
 2. Mengembalikan akun uji ke nonaktif dengan role semula.
 
+Trigger `guard_correction` (migration `20261210`) membebaskan `current_user = service_role` **hanya** agar pembersihan data uji bisa menghapus transaksi, item, pembayaran, tagihan, pengeluaran, dan baris `corrections` berawalan `UJI`. Pengecualian ini tidak berlaku untuk pengguna aplikasi, termasuk Super Admin: semua login memakai role `authenticated`, sehingga perubahan tetap harus lewat fungsi `correct_*` dengan alasan. SQL Editor (`postgres`) juga tidak dibebaskan; untuk perbaikan manual pakai `begin; set local app.correction = 'on'; ...; commit;`.
+
 Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun biasa. Secret key tidak pernah dipakai untuk menguji.
 
 ## Menguji project lain (staging)
@@ -82,6 +85,7 @@ Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun bia
 5. `20261207_media_prefix_tenant_guard.sql`
 6. `20261208_rent_invoices_payments.sql`
 7. `20261209_reports.sql`
+8. `20261210_corrections.sql`
 
 Migration baru ditambahkan dengan awalan tanggal agar urutan nama sama dengan urutan jalan. Setelah skema berubah, regenerasi tipe (`src/types/database.ts`).
 

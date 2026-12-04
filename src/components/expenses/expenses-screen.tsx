@@ -47,7 +47,7 @@ export async function ExpensesScreen({
     supabase.from("expense_categories").select("id, name").eq("business", business).eq("is_active", true).order("name"),
     supabase
       .from("expenses")
-      .select("id, expense_date, amount, description, receipt_path, created_by, created_at, expense_categories(name), profiles!expenses_created_by_fkey(full_name)")
+      .select("id, expense_date, amount, description, receipt_path, category_id, created_by, created_at, expense_categories(name), profiles!expenses_created_by_fkey(full_name)")
       .eq("business", business)
       .gte("expense_date", `${month}-01`)
       .lt("expense_date", `${shiftMonth(month, 1)}-01`)
@@ -70,6 +70,7 @@ export async function ExpensesScreen({
     amount: Number(e.amount),
     description: e.description,
     category: (e.expense_categories as { name: string } | null)?.name ?? "-",
+    categoryId: e.category_id,
     // Staff can only read their own profile (RLS), so other names are not shown to them.
     by: e.created_by === profile.id ? "Anda" : ((e.profiles as { full_name: string } | null)?.full_name ?? "Pengguna lain"),
     receiptUrl: e.receipt_path ? (urls[e.receipt_path] ?? null) : null,
@@ -105,6 +106,7 @@ export async function ExpensesScreen({
         minDate={profile.role === "super_admin" ? undefined : shiftDays(today, -7)}
         action={business === "barber" ? saveBarberExpense : saveKostExpense}
         businessLabel={label}
+        canCorrect={profile.role === "super_admin"}
       />
     </div>
   );

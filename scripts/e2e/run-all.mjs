@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 
 // Order matters: auth creates the test accounts on a fresh project.
-const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan"];
+const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan", "koreksi"];
 const only = process.argv.slice(2);
 const unknown = only.filter((t) => !TESTS.includes(t));
 if (unknown.length) {

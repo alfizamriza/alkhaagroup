@@ -125,6 +125,9 @@ export async function cleanup({ settings } = {}) {
   await step("metode bayar UJI", s.from("payment_methods").delete().like("name", "UJI %").select("id"));
   await step("kategori pengeluaran UJI", s.from("expense_categories").delete().like("name", "UJI %").select("id"));
 
+  // ---- corrections made by tests (every test reason starts with "UJI") ----
+  await step("koreksi UJI", s.from("corrections").delete().like("reason", "UJI%").select("id"));
+
   // ---- settings changed by a test ----
   if (settings?.length) {
     // Only rows that changed, so a clean run adds no activity-log rows.

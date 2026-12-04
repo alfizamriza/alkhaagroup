@@ -337,7 +337,7 @@ fs.writeFileSync(out("laporan.xlsx"), xbuf);
 check("export Excel: 200, tipe xlsx, nama file", res.status() === 200 && res.headers()["content-type"].includes("spreadsheetml") && res.headers()["content-disposition"].includes(`laporan-alkhaa-${P_CUSTOM[0]}_${P_CUSTOM[1]}-semua.xlsx`), `${res.status()} ${res.headers()["content-disposition"]}`);
 const sheets = await readExcelFile(xbuf);
 const names = sheets.map((s) => s.sheet);
-check("Excel: sheet lengkap", JSON.stringify(names) === JSON.stringify(["Ringkasan", "Tren", "Gaji Tukang Cukur", "Layanan", "Metode Bayar", "Kost per Kamar", "Tagihan Belum Lunas", "Pengeluaran"]), names.join(","));
+check("Excel: sheet lengkap", JSON.stringify(names) === JSON.stringify(["Ringkasan", "Tren", "Gaji Tukang Cukur", "Layanan", "Metode Bayar", "Kost per Kamar", "Tagihan Belum Lunas", "Pengeluaran", "Koreksi"]), names.join(","));
 const sh = (n) => sheets.find((s) => s.sheet === n).data;
 const ring = sh("Ringkasan");
 check("Excel: header Alkhaa Group, periode, dibuat WIB", ring[0][0] === "Alkhaa Group" && String(ring[2][0]).startsWith("Periode:") && /WIB$/.test(String(ring[4][0])));

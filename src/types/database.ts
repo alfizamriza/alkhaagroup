@@ -334,6 +334,69 @@ export type Database = {
           },
         ]
       }
+      corrections: {
+        Row: {
+          action: string
+          after: Json | null
+          amount_delta: number | null
+          barber_id: string | null
+          before: NonNullable<Json>
+          business: Database["public"]["Enums"]["business_type"]
+          commission_delta: number | null
+          created_at: string
+          created_by: string
+          data_date: string
+          id: string
+          new_data_date: string | null
+          reason: string
+          record_id: string
+          table_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          after?: Json | null
+          amount_delta?: number | null
+          barber_id?: string | null
+          before: NonNullable<Json>
+          business: Database["public"]["Enums"]["business_type"]
+          commission_delta?: number | null
+          created_at?: string
+          created_by?: string
+          data_date: string
+          id?: string
+          new_data_date?: string | null
+          reason: string
+          record_id: string
+          table_name: string
+        }
+        Update: {
+          action?: string
+          after?: Json | null
+          amount_delta?: number | null
+          barber_id?: string | null
+          before?: NonNullable<Json>
+          business?: Database["public"]["Enums"]["business_type"]
+          commission_delta?: number | null
+          created_at?: string
+          created_by?: string
+          data_date?: string
+          id?: string
+          new_data_date?: string | null
+          reason?: string
+          record_id?: string
+          table_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "corrections_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_categories: {
         Row: {
           business: Database["public"]["Enums"]["business_type"]
@@ -519,6 +582,9 @@ export type Database = {
       rent_invoices: {
         Row: {
           amount: number
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
           created_at: string
           created_by: string | null
           due_date: string
@@ -533,6 +599,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           created_at?: string
           created_by?: string | null
           due_date: string
@@ -546,6 +615,9 @@ export type Database = {
         }
         Update: {
           amount?: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           created_at?: string
           created_by?: string | null
           due_date?: string
@@ -558,6 +630,13 @@ export type Database = {
           tenant_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "rent_invoices_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "rent_invoices_created_by_fkey"
             columns: ["created_by"]
@@ -1309,6 +1388,47 @@ export type Database = {
         Returns: string[]
       }
       booking_config: { Args: Record<PropertyKey, never>; Returns: Json }
+      correct_cancel_rent_invoice: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      correct_delete_expense: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      correct_delete_rent_invoice: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      correct_delete_rent_payment: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      correct_delete_transaction: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      correct_update_expense: {
+        Args: {
+          p_amount: number
+          p_category_id: string
+          p_description: string
+          p_expense_date: string
+          p_id: string
+          p_reason: string
+        }
+        Returns: string
+      }
+      correct_update_transaction_item: {
+        Args: {
+          p_item_id: string
+          p_price: number
+          p_qty: number
+          p_reason: string
+        }
+        Returns: string
+      }
+      correction_begin: { Args: { p_reason: string }; Returns: string }
       create_barber_transaction: {
         Args: {
           p_barber_id: string

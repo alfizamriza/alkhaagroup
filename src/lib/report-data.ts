@@ -37,6 +37,21 @@ export type UnpaidRow = {
   overdue: boolean;
 };
 
+export type CorrectionRow = {
+  id: string;
+  createdAt: string;
+  by: string;
+  table: string;
+  action: "ubah" | "hapus" | "batal";
+  business: "barber" | "kost";
+  dataDate: string;
+  newDataDate: string | null;
+  barberId: string | null;
+  amountDelta: number | null;
+  commissionDelta: number | null;
+  reason: string;
+};
+
 export type ReportData = {
   period: ReportPeriod;
   totals: { barber: Money; kost: Money; all: Money };
@@ -50,6 +65,8 @@ export type ReportData = {
   expenseCategories: ExpenseCategoryRow[];
   occupancy: Occupancy | null;
   unpaid: UnpaidRow[];
+  /** Corrections whose data date (or new date) falls in the period: these explain changed figures. */
+  corrections: CorrectionRow[];
 };
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -70,7 +87,7 @@ export async function loadReport(period: ReportPeriod): Promise<ReportData> {
   const wantKost = period.usaha !== "barber";
   const skip = Promise.resolve({ data: [], error: null });
 
-  const [totals, trend, barbers, services, methods, rooms, cats, occ, unpaid] = await Promise.all([
+  const [totals, trend, barbers, services, methods, rooms, cats, occ, unpaid, corrections] = await Promise.all([
     supabase.rpc("report_totals", args),
     supabase.rpc("report_trend", { ...args, p_grain: grain }),
     wantBarber ? supabase.rpc("report_barbers", args) : skip,
@@ -88,8 +105,9 @@ export async function loadReport(period: ReportPeriod): Promise<ReportData> {
           .order("due_date")
           .limit(500)
       : skip,
+    correctionsQuery(supabase, period.from, period.to, period.usaha === "semua" ? null : period.usaha),
   ]);
-  const failed = [totals, trend, barbers, services, methods, rooms, cats, occ, unpaid].find((r) => r.error);
+  const failed = [totals, trend, barbers, services, methods, rooms, cats, occ, unpaid, corrections].find((r) => r.error);
   if (failed?.error) {
     throw new ReportError(failed.error.code === "42501" ? "Laporan hanya untuk Super Admin." : "Gagal memuat laporan.");
   }
@@ -177,7 +195,53 @@ export async function loadReport(period: ReportPeriod): Promise<ReportData> {
       remaining: n(u.remaining_amount),
       overdue: u.is_overdue,
     })),
+    corrections: mapCorrections(corrections.data),
   };
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+function correctionsQuery(supabase: Supabase, from: string, to: string, business: "barber" | "kost" | null, barberId?: string) {
+  let q = supabase
+    .from("corrections")
+    .select("id, created_at, table_name, action, business, data_date, new_data_date, barber_id, amount_delta, commission_delta, reason, profiles!corrections_created_by_fkey(full_name)")
+    .or(`and(data_date.gte.${from},data_date.lte.${to}),and(new_data_date.gte.${from},new_data_date.lte.${to})`)
+    .order("created_at")
+    .limit(500);
+  if (business) q = q.eq("business", business);
+  if (barberId) q = q.eq("barber_id", barberId);
+  return q;
+}
+
+type CorrectionDb = {
+  id: string; created_at: string; table_name: string; action: string; business: "barber" | "kost"; data_date: string;
+  new_data_date: string | null; barber_id: string | null; amount_delta: number | null; commission_delta: number | null; reason: string;
+  profiles: { full_name: string } | null;
+};
+
+function mapCorrections(rows: unknown): CorrectionRow[] {
+  return ((rows ?? []) as CorrectionDb[]).map((c) => ({
+    id: c.id,
+    createdAt: c.created_at,
+    by: c.profiles?.full_name ?? "-",
+    table: c.table_name,
+    action: c.action as CorrectionRow["action"],
+    business: c.business,
+    dataDate: c.data_date,
+    newDataDate: c.new_data_date,
+    barberId: c.barber_id,
+    amountDelta: c.amount_delta === null ? null : n(c.amount_delta),
+    commissionDelta: c.commission_delta === null ? null : n(c.commission_delta),
+    reason: c.reason,
+  }));
+}
+
+/** Corrections of one barber in the range (note on the pay slip). */
+export async function loadBarberCorrections(barberId: string, from: string, to: string) {
+  const supabase = await createClient();
+  const { data, error } = await correctionsQuery(supabase, from, to, "barber", barberId);
+  if (error) throw new ReportError("Gagal memuat koreksi.");
+  return mapCorrections(data);
 }
 
 /** Rows of v_barber_daily for one barber in the range (for the pay slip). */

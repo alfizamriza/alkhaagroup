@@ -2,7 +2,8 @@ import "server-only";
 import { jsPDF } from "jspdf";
 import { autoTable, type RowInput, type UserOptions } from "jspdf-autotable";
 import { formatRupiah } from "@/lib/format";
-import type { BarberReportRow, ReportData } from "@/lib/report-data";
+import { correctionTitle } from "@/lib/correction";
+import type { BarberReportRow, CorrectionRow, ReportData } from "@/lib/report-data";
 import { BUSINESS_LABEL, dateLabel } from "@/lib/report-period";
 import { ORG_NAME, SALARY_NOTE, commissionText, generatedLabel, occupancyFormula, periodText, salaryFormula, usahaLabel } from "./common";
 
@@ -17,6 +18,25 @@ const LIME: [number, number, number] = [200, 240, 60];
 const ROW_ALT: [number, number, number] = [246, 246, 246];
 
 type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
+
+/** Free text typed by users (reasons): keep what the built-in font can encode (Latin-1). */
+const latin1 = (s: string) =>
+  s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/[^\x20-\xff]/g, "?");
+
+/** Corrections table (report and slip). Returns the y below it. */
+function correctionsTable(doc: Doc, y: number, rows: CorrectionRow[], withCommission: boolean) {
+  const right = { halign: "right" as const };
+  return table(doc, y, {
+    head: [withCommission ? ["Koreksi", "Selisih", "Selisih komisi", "Oleh", "Alasan"] : ["Koreksi", "Selisih", "Oleh", "Alasan"]],
+    body: rows.map((c) => {
+      const r = [correctionTitle(c), c.amountDelta === null ? "-" : rp(c.amountDelta)];
+      if (withCommission) r.push(c.commissionDelta === null ? "-" : rp(c.commissionDelta));
+      r.push(latin1(c.by), latin1(c.reason));
+      return r;
+    }),
+    columnStyles: withCommission ? { 1: right, 2: right } : { 1: right },
+  });
+}
 
 function newDoc(): Doc {
   return new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" }) as Doc;
@@ -190,7 +210,7 @@ export function buildReportPdf(data: ReportData): Buffer {
   }
 
   y = sectionTitle(doc, y, "Pengeluaran per kategori");
-  table(doc, y, {
+  y = table(doc, y, {
     head: [["Usaha", "Kategori", "Jumlah", "Nominal"]],
     body: data.expenseCategories.length
       ? data.expenseCategories.map((c) => [BUSINESS_LABEL[c.business], c.name, String(c.count), rp(c.amount)])
@@ -198,13 +218,19 @@ export function buildReportPdf(data: ReportData): Buffer {
     columnStyles: { 2: right, 3: right },
   });
 
+  if (data.corrections.length) {
+    y = sectionTitle(doc, y, "Koreksi pada periode ini");
+    y = correctionsTable(doc, y, data.corrections, false);
+    note(doc, y - 3, "Angka di laporan ini sudah memakai hasil koreksi. Laporan yang dicetak sebelum koreksi tidak ikut berubah.");
+  }
+
   footer(doc, `Laporan ${p.label}`);
   return Buffer.from(doc.output("arraybuffer"));
 }
 
 type DailyRow = { date: string; count: number; revenue: number; commission: number };
 
-export function buildSlipPdf(data: ReportData, b: BarberReportRow, daily: DailyRow[]): Buffer {
+export function buildSlipPdf(data: ReportData, b: BarberReportRow, daily: DailyRow[], corrections: CorrectionRow[] = []): Buffer {
   const doc = newDoc();
   const p = data.period;
   let y = header(doc, "Slip Gaji Tukang Cukur", [
@@ -239,6 +265,12 @@ export function buildSlipPdf(data: ReportData, b: BarberReportRow, daily: DailyR
     body: daily.length ? daily.map((d) => [dateLabel(d.date), String(d.count), rp(d.revenue), rp(d.commission)]) : [["Tidak ada transaksi", "", "", ""]],
     columnStyles: { 1: right, 2: right, 3: right },
   });
+
+  if (corrections.length) {
+    y = sectionTitle(doc, y, "Koreksi pada periode ini");
+    y = correctionsTable(doc, y, corrections, true);
+    y = note(doc, y - 3, "Angka di slip ini sudah memakai hasil koreksi. Slip yang dicetak sebelum koreksi tidak ikut berubah.");
+  }
 
   y = ensureSpace(doc, y, 36);
   const w = doc.internal.pageSize.getWidth();

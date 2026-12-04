@@ -1,8 +1,9 @@
 "use client";
 
-import { ExternalLink, MessageCircle, ReceiptText, Wallet } from "lucide-react";
+import { Ban, ExternalLink, MessageCircle, ReceiptText, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { CorrectionConfirm } from "@/components/corrections/correction-confirm";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FormMessage, Input, Select } from "@/components/ui/field";
@@ -14,9 +15,15 @@ import { waMessageLink } from "@/lib/booking";
 import { cx } from "@/lib/cx";
 import { formatDate, formatRupiah } from "@/lib/format";
 import { INVOICE_STATUS } from "@/lib/kost";
+import { pastMonthWarning } from "@/lib/correction";
+import { cancelRentInvoice, deleteRentInvoice, deleteRentPayment } from "@/lib/correction-actions";
 import { useFormAction } from "@/lib/use-form-action";
 import { savePayment } from "./invoice-actions";
-import type { InvoiceRow, PayMethod } from "./invoice-data";
+import type { InvoiceRow, PaymentRow, PayMethod } from "./invoice-data";
+
+type Correcting =
+  | { kind: "payment"; invoice: InvoiceRow; payment: PaymentRow }
+  | { kind: "cancel" | "delete"; invoice: InvoiceRow };
 
 const d = (iso: string) => formatDate(`${iso}T12:00:00+07:00`);
 
@@ -39,10 +46,22 @@ type Props = {
   /** Show tenant + room on each card (list page) or not (tenant page). */
   showTenant?: boolean;
   emptyTitle?: string;
+  /** Super Admin: show correction actions (delete payment, cancel or delete an unpaid invoice). */
+  canCorrect?: boolean;
 };
 
-export function InvoiceList({ invoices, methods, proofFolder, today, minDate, showTenant = true, emptyTitle = "Belum ada tagihan" }: Props) {
+export function InvoiceList({
+  invoices,
+  methods,
+  proofFolder,
+  today,
+  minDate,
+  showTenant = true,
+  emptyTitle = "Belum ada tagihan",
+  canCorrect = false,
+}: Props) {
   const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const [correcting, setCorrecting] = useState<Correcting | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -105,10 +124,47 @@ export function InvoiceList({ invoices, methods, proofFolder, today, minDate, sh
                           ) : (
                             <span className="text-danger">Bukti tidak bisa dimuat</span>
                           ))}
+                        {canCorrect && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotice(null);
+                              setCorrecting({ kind: "payment", invoice: inv, payment: p });
+                            }}
+                            aria-label={`Hapus pembayaran ${formatRupiah(p.amount)} tanggal ${d(p.date)}`}
+                            className="inline-flex size-8 items-center justify-center rounded-full hover:bg-line"
+                          >
+                            <Trash2 className="size-3.5" aria-hidden />
+                          </button>
+                        )}
                       </span>
                     </li>
                   ))}
                 </ul>
+              )}
+              {canCorrect && inv.payments.length === 0 && (
+                <div className="flex flex-wrap gap-2 border-t border-line/60 pt-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setCorrecting({ kind: "cancel", invoice: inv });
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-chip bg-bg px-3 font-semibold text-ink hover:bg-line"
+                  >
+                    <Ban className="size-4" aria-hidden /> Batalkan tagihan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setCorrecting({ kind: "delete", invoice: inv });
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-chip bg-bg px-3 font-semibold text-ink hover:bg-line"
+                  >
+                    <Trash2 className="size-4" aria-hidden /> Hapus tagihan
+                  </button>
+                </div>
               )}
               {inv.remaining > 0 && (
                 <div className="flex flex-wrap gap-2">
@@ -140,6 +196,54 @@ export function InvoiceList({ invoices, methods, proofFolder, today, minDate, sh
           );
         })}
       </ul>
+      <Dialog
+        open={!!correcting}
+        onClose={() => setCorrecting(null)}
+        title={correcting?.kind === "payment" ? "Hapus pembayaran?" : correcting?.kind === "cancel" ? "Batalkan tagihan?" : "Hapus tagihan?"}
+        description={correcting ? `Kamar ${correcting.invoice.roomNumber} · ${correcting.invoice.tenantName} · ${d(correcting.invoice.periodStart)} - ${d(correcting.invoice.periodEnd)}` : undefined}
+      >
+        {correcting && (
+          <CorrectionConfirm
+            key={correcting.kind + correcting.invoice.id}
+            summary={
+              <p className="rounded-[14px] bg-bg p-3 text-sm">
+                {correcting.kind === "payment"
+                  ? `Pembayaran ${formatRupiah(correcting.payment.amount)} tanggal ${d(correcting.payment.date)} (${correcting.payment.method}).`
+                  : `Tagihan ${formatRupiah(correcting.invoice.amount)}, jatuh tempo ${d(correcting.invoice.dueDate)}, belum ada pembayaran.`}
+              </p>
+            }
+            warnings={
+              correcting.kind === "payment"
+                ? [
+                    pastMonthWarning([correcting.payment.date], today),
+                    "Status tagihan dihitung ulang dari pembayaran yang tersisa. Foto bukti bayar tetap disimpan.",
+                  ]
+                : correcting.kind === "cancel"
+                  ? [
+                      pastMonthWarning([correcting.invoice.periodStart], today),
+                      "Tagihan tetap tersimpan sebagai batal, tidak dihitung sebagai belum lunas atau telat, tidak bisa dibayar, dan tidak dibuat ulang.",
+                    ]
+                  : [
+                      pastMonthWarning([correcting.invoice.periodStart], today),
+                      "Bila periodenya masih dalam masa kontrak penghuni aktif, tagihan ini akan dibuat lagi saat \u201cBuat tagihan jatuh tempo\u201d. Pakai Batalkan agar tidak dibuat ulang.",
+                    ]
+            }
+            confirmLabel={correcting.kind === "payment" ? "Hapus pembayaran" : correcting.kind === "cancel" ? "Batalkan tagihan" : "Hapus tagihan"}
+            danger={correcting.kind !== "cancel"}
+            onConfirm={(reason) =>
+              correcting.kind === "payment"
+                ? deleteRentPayment({ id: correcting.payment.id, reason })
+                : correcting.kind === "cancel"
+                  ? cancelRentInvoice({ id: correcting.invoice.id, reason })
+                  : deleteRentInvoice({ id: correcting.invoice.id, reason })
+            }
+            onDone={(m) => {
+              setCorrecting(null);
+              if (m) setNotice(m);
+            }}
+          />
+        )}
+      </Dialog>
       <Dialog
         open={!!paying}
         onClose={() => setPaying(null)}

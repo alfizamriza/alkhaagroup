@@ -114,7 +114,8 @@ check("setup: tagihan telat UJI dibuat (Super Admin)", !inv.error, inv.error?.me
 await go(ko, "/kost");
 check("denah: kamar dengan tagihan telat berwarna lime + titik warn", (await a11.getAttribute("class")).includes("bg-accent") && (await a11.locator("span.bg-warn").count()) === 1 && (await a11.getAttribute("aria-label")).includes("tagihan telat"));
 check("ringkasan: 1 tagihan telat", /1\s*Tagihan telat/.test(await ko.textContent("header")));
-await sdb.from("rent_invoices").delete().eq("id", inv.data.id);
+// Direct delete is rejected by guard_correction since migration 20261210; use the correction path.
+check("setup: tagihan telat UJI dihapus lewat koreksi", !(await sdb.rpc("correct_delete_rent_invoice", { p_id: inv.data.id, p_reason: "UJI hapus tagihan uji" })).error);
 
 // ---------- edit ----------
 await a11.click(); await ko.waitForLoadState("networkidle");

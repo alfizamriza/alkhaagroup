@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatNumber } from "@/components/ui/stat-number";
 import { requireRole } from "@/lib/auth/session";
 import { cx } from "@/lib/cx";
-import { formatRupiah, formatRupiahShort, todayJakarta } from "@/lib/format";
+import { formatDateTime, formatRupiah, formatRupiahShort, todayJakarta } from "@/lib/format";
+import { correctionTitle } from "@/lib/correction";
 import { loadReport } from "@/lib/report-data";
 import { SALARY_NOTE, commissionText, occupancyFormula, salaryFormula } from "@/lib/report-export/common";
 import { BUSINESS_LABEL, dateLabel, parsePeriod, periodQuery } from "@/lib/report-period";
@@ -264,6 +265,36 @@ export default async function ReportPage({ searchParams }: PageProps<"/laporan">
           rows={data.expenseCategories.map((c) => [BUSINESS_LABEL[c.business], c.name, c.count, formatRupiah(c.amount)])}
           foot={["Total", "", sum(data.expenseCategories, (c) => c.count), formatRupiah(sum(data.expenseCategories, (c) => c.amount))]}
           empty="Belum ada pengeluaran pada periode ini."
+        />
+      </Card>
+
+      <Card>
+        <SectionTitle subtitle="Perubahan oleh Super Admin pada data bertanggal dalam periode ini; angka di atas sudah memakai hasil koreksi">
+          Koreksi pada periode ini
+        </SectionTitle>
+        <ReportTable
+          label="Koreksi pada periode ini"
+          cols={[
+            { label: "Koreksi" },
+            { label: "Usaha" },
+            { label: "Selisih", num: true },
+            { label: "Selisih komisi", num: true },
+            { label: "Oleh" },
+            { label: "Waktu" },
+            { label: "Alasan" },
+          ]}
+          rows={data.corrections.map((c) => [
+            correctionTitle(c),
+            BUSINESS_LABEL[c.business],
+            c.amountDelta === null ? "-" : formatRupiah(c.amountDelta),
+            c.commissionDelta === null ? "-" : formatRupiah(c.commissionDelta),
+            c.by,
+            `${formatDateTime(c.createdAt)} WIB`,
+            <span key="r" className="block max-w-80 whitespace-normal">
+              {c.reason}
+            </span>,
+          ])}
+          empty="Tidak ada koreksi pada periode ini."
         />
       </Card>
     </div>

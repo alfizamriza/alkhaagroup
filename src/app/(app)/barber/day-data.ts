@@ -2,7 +2,16 @@ import "server-only";
 import { jakartaDayRange } from "@/lib/barber-day";
 import { createClient } from "@/lib/supabase/server";
 
-export type DayItem = { name: string; qty: number; price: number; commission?: number };
+export type DayItem = {
+  name: string;
+  qty: number;
+  price: number;
+  commission?: number;
+  /** Super Admin only (corrections): item id, current catalog price, flexible-price flag. */
+  id?: string;
+  catalogPrice?: number;
+  flexible?: boolean;
+};
 export type DayTransaction = {
   id: string;
   trxAt: string;
@@ -31,7 +40,7 @@ export async function loadDayTransactions(date: string, withCommission: boolean)
       ? supabase
           .from("barber_transactions")
           .select(
-            "id, trx_at, barber_id, customer_name, total, proof_path, payment_methods(name), profiles!barber_transactions_created_by_fkey(full_name), transaction_items(service_name, qty, price, commission_amount)",
+            "id, trx_at, barber_id, customer_name, total, proof_path, payment_methods(name), profiles!barber_transactions_created_by_fkey(full_name), transaction_items(id, service_name, qty, price, commission_amount, services(price, is_flexible_price))",
           )
           .gte("trx_at", from)
           .lt("trx_at", to)
@@ -50,7 +59,14 @@ export async function loadDayTransactions(date: string, withCommission: boolean)
     const row = t as typeof t & {
       proof_path?: string | null;
       profiles?: { full_name: string } | null;
-      transaction_items: { service_name: string | null; qty: number; price: number | null; commission_amount?: number }[];
+      transaction_items: {
+        id?: string;
+        service_name: string | null;
+        qty: number;
+        price: number | null;
+        commission_amount?: number;
+        services?: { price: number; is_flexible_price: boolean } | null;
+      }[];
     };
     return {
       id: row.id,
@@ -64,7 +80,14 @@ export async function loadDayTransactions(date: string, withCommission: boolean)
         name: i.service_name ?? "-",
         qty: i.qty,
         price: Number(i.price ?? 0),
-        ...(withCommission ? { commission: Number(i.commission_amount ?? 0) } : {}),
+        ...(withCommission
+          ? {
+              commission: Number(i.commission_amount ?? 0),
+              id: i.id,
+              catalogPrice: i.services ? Number(i.services.price) : undefined,
+              flexible: !!i.services?.is_flexible_price,
+            }
+          : {}),
       })),
       ...(withCommission ? { proofPath: row.proof_path ?? null, cashierName: row.profiles?.full_name ?? null } : {}),
     };

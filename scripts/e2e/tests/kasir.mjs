@@ -227,7 +227,8 @@ const link = sa.locator("main li", { hasText: "UJI Override" }).getByRole("link"
 const href = await link.getAttribute("href");
 const res = await fetch(href);
 check("SA: signed URL bukti bisa dibuka (image/webp)", res.ok && res.headers.get("content-type") === "image/webp", `${res.status} ${res.headers.get("content-type")}`);
-check("SA: tanpa tombol koreksi di Bagian A", (await sa.locator("main li").getByRole("button").count()) === 0);
+const ovCard = sa.locator("main li", { hasText: "UJI Override" });
+check("SA: tombol koreksi (Ubah item, Hapus) tampil di kartu transaksi", (await ovCard.getByRole("button", { name: /^Ubah item transaksi/ }).count()) === 1 && (await ovCard.getByRole("button", { name: /^Hapus transaksi/ }).count()) === 1);
 await sa.getByRole("link", { name: "Hari sebelumnya" }).click(); await sa.waitForLoadState("networkidle");
 check("SA: hari sebelumnya menampilkan transaksi kemarin", (await sa.textContent("main")).includes("UJI Persen") && (await sa.textContent("main")).includes("Rp 60.000"));
 
