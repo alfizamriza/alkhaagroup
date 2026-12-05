@@ -45,6 +45,7 @@ export function isPublicPath(pathname: string): boolean {
   return (
     matchesPrefix(pathname, "/login") ||
     matchesPrefix(pathname, "/booking") ||
+    matchesPrefix(pathname, "/kamar") ||
     matchesPrefix(pathname, "/api")
   );
 }

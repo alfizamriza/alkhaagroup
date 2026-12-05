@@ -9,7 +9,7 @@ import { requireRole } from "@/lib/auth/session";
 import type { MapRoom } from "@/lib/kost";
 import { createClient } from "@/lib/supabase/server";
 import { MapLegend, RoomMap2D } from "./room-map-2d";
-import { KostPhotoStrip } from "./kost-photo-strip";
+import { KostPhotoStrip } from "@/components/kost/kost-photo-strip";
 import { KostTabs } from "./kost-tabs";
 import { RoomMapSwitch } from "./room-map-switch";
 

@@ -78,7 +78,7 @@ const PAGES = {
   ].filter(Boolean),
   kasir: ["/dashboard", "/barber/kasir", "/barber/booking", "/barber/pengeluaran", "/barber/galeri"],
   kost: ["/dashboard", "/kost", "/kost/tagihan", "/kost/pengeluaran", "/kost/galeri"],
-  anon: ["/login", "/booking", "/offline.html"],
+  anon: ["/login", "/booking", "/kamar", "/offline.html"],
 };
 const WIDTHS = [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1280, height: 900 }];
 const ENGLISH = /\b(Loading|Submit|Save|Cancel|Delete|Edit|Search|Previous|Close|Upload|Download|Logout|Log in|Sign in|Sign out|Settings|Required|Error|Success|Failed|Select|Choose|Remove|Confirm|Not found|Back|Next|Filter|Reset|Update|Create|View|Show|Hide|Open)\b/g;

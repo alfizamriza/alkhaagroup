@@ -28,7 +28,7 @@ export async function proxy(request: NextRequest) {
     return redirectTo(loginPath);
   }
 
-  if (pathname.startsWith("/api") || pathname.startsWith("/booking")) return getResponse();
+  if (pathname.startsWith("/api") || pathname.startsWith("/booking") || pathname === "/kamar") return getResponse();
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -52,7 +52,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except Next internals and static files.
-    // sw.js and offline.html are public PWA files (offline page only, no data).
-    "/((?!_next/static|_next/image|favicon.ico|sw\.js|offline\.html|.*\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest)$).*)",
+    // sw.js and offline.html are public PWA files (offline page only, no data). .glb: 3D models of /kamar.
+    "/((?!_next/static|_next/image|favicon.ico|sw\.js|offline\.html|.*\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest|glb)$).*)",
   ],
 };
