@@ -7,12 +7,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASE, admin, snapshot, diffSnapshots } from "./lib.mjs";
 import { cleanup } from "./cleanup.mjs";
+import { STUB_SERVER_KEY, STUB_SIGNATURE_KEY, STUB_URL } from "./midtrans-stub.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 
 // Order matters: auth creates the test accounts on a fresh project.
-const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan", "koreksi", "booking"];
+const TESTS = ["auth", "master", "master-b", "kasir", "barber-b", "kost-a", "kost-b", "laporan", "koreksi", "booking", "midtrans"];
 const only = process.argv.slice(2);
 const unknown = only.filter((t) => !TESTS.includes(t));
 if (unknown.length) {
@@ -44,9 +45,18 @@ if (!(await reachable())) {
     process.env.E2E_TURNSTILE === "real"
       ? {}
       : { TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" };
+  // Midtrans: always the local stub (scripts/e2e/midtrans-stub.mjs) with fake keys, never the real
+  // sandbox. The app honours MIDTRANS_API_BASE_URL only when MIDTRANS_IS_PRODUCTION is not "true".
+  const midtrans = {
+    MIDTRANS_SERVER_KEY: STUB_SERVER_KEY,
+    MIDTRANS_SIGNATURE_SECRET_KEY: STUB_SIGNATURE_KEY,
+    MIDTRANS_SIGNATURE_SECRET_KEY_OLD: "",
+    MIDTRANS_IS_PRODUCTION: "false",
+    MIDTRANS_API_BASE_URL: STUB_URL,
+  };
   server = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-p", u.port || "80"], {
     cwd: root,
-    env: { ...process.env, ...turnstile },
+    env: { ...process.env, ...turnstile, ...midtrans },
     stdio: ["ignore", "ignore", "inherit"],
   });
   const until = Date.now() + 60_000;

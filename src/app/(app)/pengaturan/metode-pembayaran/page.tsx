@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Metode Pembayaran · Alkhaa Group" }
 export default async function PaymentMethodsPage() {
   await requireRole("super_admin");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("payment_methods").select("id, name, is_active, requires_proof").order("name");
+  const { data, error } = await supabase.from("payment_methods").select("id, name, is_active, requires_proof, gateway").order("name");
   if (error) throw new Error("Gagal memuat metode pembayaran.");
 
   return (
@@ -24,7 +24,7 @@ export default async function PaymentMethodsPage() {
       items={(data ?? []).map((m) => ({
         id: m.id,
         title: m.name,
-        tags: m.requires_proof ? ["Wajib bukti foto"] : undefined,
+        tags: m.gateway ? ["Lewat Midtrans, khusus kasir barber"] : m.requires_proof ? ["Wajib bukti foto"] : undefined,
         isActive: m.is_active,
         values: { name: m.name, requires_proof: String(m.requires_proof) },
       }))}

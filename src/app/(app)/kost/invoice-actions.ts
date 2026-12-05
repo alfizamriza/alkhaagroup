@@ -71,7 +71,8 @@ export async function savePayment(_p: ActionState, fd: FormData): Promise<Action
   const supabase = await createClient();
   const [inv, method] = await Promise.all([
     supabase.from("v_rent_invoices").select("id, room_id, tenant_id, remaining_amount").eq("id", invoice_id).maybeSingle(),
-    supabase.from("payment_methods").select("id, requires_proof").eq("id", payment_method_id).eq("is_active", true).maybeSingle(),
+    // Gateway methods (QRIS Midtrans) cannot record rent payments.
+    supabase.from("payment_methods").select("id, requires_proof").eq("id", payment_method_id).eq("is_active", true).is("gateway", null).maybeSingle(),
   ]);
   if (!inv.data) return { message: "Tagihan tidak ditemukan." };
   if (!method.data) return { fieldErrors: { payment_method_id: "Metode pembayaran tidak tersedia." } };

@@ -1,16 +1,18 @@
 "use client";
 
-import { CalendarCheck, Minus, Plus, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import { CalendarCheck, Minus, Plus, QrCode, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cx } from "@/lib/cx";
 import { formatRupiah } from "@/lib/format";
 import { galleryUrl, proofFolder } from "@/lib/storage";
 import { saveTransaction } from "./actions";
+import { createQrisCharge, finalizeQrisTransaction } from "./qris-actions";
+import { QrisPanel, type QrisOrder } from "./qris-panel";
 import { PhotoCapture, releaseCapture, type CaptureState } from "@/components/ui/photo-capture";
 
 export type KasirCatalog = {
@@ -25,8 +27,12 @@ export type KasirCatalog = {
     isFlexible: boolean;
     isAddon: boolean;
   }[];
-  payments: { id: string; name: string; requiresProof: boolean }[];
+  /** gateway: QRIS through Midtrans (no proof photo; the payment is confirmed by Midtrans). */
+  payments: { id: string; name: string; requiresProof: boolean; gateway: boolean }[];
 };
+
+/** The caller's own QRIS orders that still need attention. */
+export type OpenQris = { orderId: string; amount: number; expiry: string | null; status: "pending" | "settlement"; barberName: string; fromBooking: boolean };
 
 export type FromBooking = {
   id: string;
@@ -47,11 +53,13 @@ export function KasirView({
   userId,
   fromBooking,
   bookingError,
+  openQris = [],
 }: {
   catalog: KasirCatalog;
   userId: string;
   fromBooking: FromBooking | null;
   bookingError: string | null;
+  openQris?: OpenQris[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -66,11 +74,15 @@ export function KasirView({
   const [customer, setCustomer] = useState(fromBooking?.customerName ?? "");
   const [proof, setProof] = useState<CaptureState>({ status: "idle" });
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ total: number; barber: string; fromBooking: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ total: number; barber: string; fromBooking: boolean; qris?: boolean } | null>(null);
+  // reopened: a QR from the "perlu diselesaikan" list; saving it must not clear the current cart.
+  const [qris, setQris] = useState<(QrisOrder & { reopened?: { fromBooking: boolean; barberName: string } }) | null>(null);
+  const [recovering, setRecovering] = useState<string | null>(null);
 
   const serviceById = useMemo(() => new Map(catalog.services.map((s) => [s.id, s])), [catalog.services]);
   const payment = catalog.payments.find((p) => p.id === paymentId);
-  const needsProof = !!payment?.requiresProof;
+  const isQris = !!payment?.gateway;
+  const needsProof = !!payment?.requiresProof && !isQris;
   const barber = catalog.barbers.find((b) => b.id === barberId);
   const qtyOf = (id: string) => cart.find((l) => l.serviceId === id)?.qty ?? 0;
   const itemCount = cart.reduce((n, l) => n + l.qty, 0);
@@ -117,7 +129,58 @@ export function KasirView({
             ? "Ambil foto bukti bayar dulu."
             : null;
 
+  const itemsPayload = () =>
+    cart.map((l) => {
+      const s = serviceById.get(l.serviceId);
+      return { serviceId: l.serviceId, qty: l.qty, ...(s?.isFlexible ? { price: Number(l.priceDigits) } : {}) };
+    });
+
+  // After a saved transaction (cash/manual proof, or a paid QRIS): clear the form.
+  const afterSave = useCallback(
+    (total: number, viaQris: boolean) => {
+      setSaved({ total, barber: barber?.name ?? "", fromBooking: !!booking, qris: viaQris });
+      if (booking) {
+        setBooking(null);
+        router.replace("/barber/kasir", { scroll: false });
+      }
+      setCart([]);
+      setPaymentId(null);
+      setCustomer("");
+      setProof((p) => {
+        releaseCapture(p);
+        return { status: "idle" };
+      });
+      router.refresh();
+    },
+    [barber?.name, booking, router],
+  );
+
+  function startQris() {
+    if (problem || !barberId) return setError(problem);
+    setError(null);
+    startTransition(async () => {
+      const res = await createQrisCharge({
+        barberId,
+        customerName: customer.trim() || undefined,
+        bookingId: booking?.id,
+        items: itemsPayload(),
+      });
+      if (!res.ok) return setError(res.message);
+      setQris({ orderId: res.orderId, amount: res.amount, expiry: res.expiry });
+    });
+  }
+
+  async function recover(o: OpenQris) {
+    setRecovering(o.orderId);
+    const res = await finalizeQrisTransaction(o.orderId);
+    setRecovering(null);
+    if (!res.ok) return setError(res.message);
+    setSaved({ total: res.total, barber: o.barberName, fromBooking: o.fromBooking, qris: true });
+    router.refresh();
+  }
+
   function save() {
+    if (isQris) return startQris();
     if (problem || !barberId || !paymentId) return setError(problem);
     setError(null);
     startTransition(async () => {
@@ -127,23 +190,10 @@ export function KasirView({
         customerName: customer.trim() || undefined,
         proofPath: needsProof || proof.status === "ready" ? proof.path : undefined,
         bookingId: booking?.id,
-        items: cart.map((l) => {
-          const s = serviceById.get(l.serviceId);
-          return { serviceId: l.serviceId, qty: l.qty, ...(s?.isFlexible ? { price: Number(l.priceDigits) } : {}) };
-        }),
+        items: itemsPayload(),
       });
       if (!res.ok) return setError(res.message);
-      setSaved({ total: res.total, barber: barber?.name ?? "", fromBooking: !!booking });
-      if (booking) {
-        setBooking(null);
-        router.replace("/barber/kasir", { scroll: false });
-      }
-      setCart([]);
-      setPaymentId(null);
-      setCustomer("");
-      releaseCapture(proof);
-      setProof({ status: "idle" });
-      router.refresh();
+      afterSave(res.total, false);
     });
   }
 
@@ -285,9 +335,52 @@ export function KasirView({
 
         {saved && (
           <p role="status" className="rounded-[18px] bg-white/10 p-3 text-sm">
-            Transaksi {saved.barber} tersimpan. Total <strong className="tabular-nums">{formatRupiah(saved.total)}</strong>.
+            Transaksi {saved.barber} tersimpan{saved.qris ? " (QRIS Midtrans lunas)" : ""}. Total <strong className="tabular-nums">{formatRupiah(saved.total)}</strong>.
             {saved.fromBooking && " Booking ditandai selesai."}
           </p>
+        )}
+
+        {openQris.length > 0 && (
+          <section aria-labelledby="qris-terbuka" className="flex flex-col gap-2 rounded-[18px] bg-white/5 p-3">
+            <h3 id="qris-terbuka" className="flex items-center gap-2 text-sm font-semibold">
+              <QrCode className="size-4" aria-hidden /> QRIS Midtrans yang perlu diselesaikan
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {openQris.map((o) => (
+                <li key={o.orderId} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-semibold tabular-nums">{formatRupiah(o.amount)}</span>
+                    <span className="text-xs text-white/60">
+                      {o.barberName} · {o.status === "settlement" ? "lunas, belum tersimpan" : "menunggu pembayaran"}
+                      {o.fromBooking && " · dari booking"}
+                    </span>
+                  </span>
+                  {o.status === "settlement" ? (
+                    <button
+                      type="button"
+                      onClick={() => recover(o)}
+                      disabled={recovering !== null}
+                      aria-label={`Simpan transaksi QRIS ${formatRupiah(o.amount)}`}
+                      className="inline-flex min-h-11 shrink-0 items-center rounded-chip bg-accent px-4 text-xs font-semibold text-accent-ink disabled:opacity-50"
+                    >
+                      {recovering === o.orderId ? "Menyimpan…" : "Simpan transaksi"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQris({ orderId: o.orderId, amount: o.amount, expiry: o.expiry, reopened: { fromBooking: o.fromBooking, barberName: o.barberName } })
+                      }
+                      aria-label={`Buka QRIS ${formatRupiah(o.amount)}`}
+                      className="inline-flex min-h-11 shrink-0 items-center rounded-chip bg-white/10 px-4 text-xs font-semibold hover:bg-white/15"
+                    >
+                      Buka QR
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {cart.length === 0 ? (
@@ -356,6 +449,7 @@ export function KasirView({
               </Chip>
             ))}
           </div>
+          {isQris && <p className="mt-2 text-xs text-white/70">Tanpa foto bukti. QR muncul setelah tombol ditekan; transaksi tersimpan otomatis saat pembayaran lunas.</p>}
           {needsProof && (
             <div className="mt-2">
               <p className="mb-2 text-xs text-white/70">{payment?.name} wajib disertai foto bukti bayar.</p>
@@ -397,10 +491,26 @@ export function KasirView({
           disabled={pending || !!problem || proof.status === "uploading"}
           className="inline-flex min-h-14 items-center justify-center rounded-chip bg-accent px-5 text-base font-semibold text-accent-ink transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {pending ? "Menyimpan…" : "Simpan Transaksi"}
+          {pending ? (isQris ? "Membuat QRIS…" : "Menyimpan…") : isQris ? `Buat QRIS · ${formatRupiah(previewTotal)}` : "Simpan Transaksi"}
         </button>
         {problem && !pending && <p className="-mt-3 text-center text-xs text-white/60">{problem}</p>}
       </aside>
+
+      {qris && (
+        <QrisPanel
+          order={qris}
+          onClose={() => {
+            setQris(null);
+            router.refresh();
+          }}
+          onSaved={(total) => {
+            const reopened = qris.reopened;
+            if (!reopened) return afterSave(total, true);
+            setSaved({ total, barber: reopened.barberName, fromBooking: reopened.fromBooking, qris: true });
+            router.refresh();
+          }}
+        />
+      )}
 
       {/* Mobile: total bar that jumps to the cart */}
       {cart.length > 0 && (

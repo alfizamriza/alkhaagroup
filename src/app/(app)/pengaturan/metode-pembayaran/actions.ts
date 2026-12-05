@@ -25,6 +25,11 @@ export async function savePaymentMethod(_p: ActionState, fd: FormData): Promise<
   const { id, ...row } = parsed.data;
 
   const supabase = await createClient();
+  // The Midtrans method never asks for a proof photo (the payment is confirmed by Midtrans).
+  if (id) {
+    const { data: current } = await supabase.from("payment_methods").select("gateway").eq("id", id).maybeSingle();
+    if (current?.gateway) row.requires_proof = false;
+  }
   const { error } = id
     ? await supabase.from("payment_methods").update(row).eq("id", id)
     : await supabase.from("payment_methods").insert(row);

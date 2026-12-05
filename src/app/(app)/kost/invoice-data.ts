@@ -106,7 +106,13 @@ export async function loadInvoices({ filter = "semua", tenantId }: { filter?: In
 
 export async function loadPayMethods(): Promise<PayMethod[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("payment_methods").select("id, name, requires_proof").eq("is_active", true).order("name");
+  // Gateway methods (QRIS Midtrans) are for the barber kasir only.
+  const { data, error } = await supabase
+    .from("payment_methods")
+    .select("id, name, requires_proof")
+    .eq("is_active", true)
+    .is("gateway", null)
+    .order("name");
   if (error) throw new Error("Gagal memuat metode pembayaran.");
   return (data ?? []).map((m) => ({ id: m.id, name: m.name, requiresProof: m.requires_proof }));
 }

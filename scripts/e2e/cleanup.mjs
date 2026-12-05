@@ -76,6 +76,9 @@ export async function cleanup({ settings } = {}) {
   // Transactions first: barber_transactions.booking_id references bookings.
   const barberIds = ids(await s.from("barbers").select("id").like("name", "UJI %"));
   const bookingIds = ids(await s.from("bookings").select("id").like("customer_name", "UJI %"));
+  // QRIS Midtrans orders of UJI barbers or made by the test accounts (barbers FK has no cascade).
+  await step("QRIS Midtrans UJI", s.from("midtrans_payments").delete().in("barber_id", orNone(barberIds)).select("id"));
+  await step("QRIS Midtrans akun uji", s.from("midtrans_payments").delete().in("created_by", orNone(testUsers)).select("id"));
   await step("transaksi UJI (+item)", s.from("barber_transactions").delete().in("barber_id", orNone(barberIds)).select("id"));
   await step("transaksi dari booking UJI (+item)", s.from("barber_transactions").delete().in("booking_id", orNone(bookingIds)).select("id"));
   await step("booking UJI", s.from("bookings").delete().in("id", orNone(bookingIds)).select("id"));

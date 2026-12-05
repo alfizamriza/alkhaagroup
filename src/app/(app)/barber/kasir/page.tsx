@@ -4,11 +4,12 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { canConvert, type BookingStatus } from "@/lib/booking";
 import { formatDateLong, todayJakarta } from "@/lib/format";
+import { isMidtransConfigured } from "@/lib/midtrans";
 import { createClient } from "@/lib/supabase/server";
 import { BarberTabs } from "../barber-tabs";
 import { loadDayTransactions, recapOf } from "../day-data";
 import { DayRecapCard, DayTransactionList } from "../day-view";
-import { KasirView, type FromBooking, type KasirCatalog } from "./kasir-view";
+import { KasirView, type FromBooking, type KasirCatalog, type OpenQris } from "./kasir-view";
 
 export const metadata: Metadata = { title: "Kasir · Alkhaa Group" };
 
@@ -18,7 +19,8 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
   const bookingId = z.uuid().safeParse(sp.booking).success ? (sp.booking as string) : null;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [barbers, cats, services, payments, todayRows] = await Promise.all([
+  const midtrans = isMidtransConfigured();
+  const [barbers, cats, services, payments, todayRows, qrisRows] = await Promise.all([
     supabase.from("barbers_pick").select("id, name, photo_path, is_active").eq("is_active", true).order("name"),
     supabase.from("service_categories").select("id, name").order("sort_order").order("name"),
     supabase
@@ -26,8 +28,19 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
       .select("id, category_id, name, description, price, is_flexible_price, is_addon")
       .eq("is_active", true)
       .order("price"),
-    supabase.from("payment_methods").select("id, name, requires_proof").eq("is_active", true).order("name"),
+    supabase.from("payment_methods").select("id, name, requires_proof, gateway").eq("is_active", true).order("name"),
     loadDayTransactions(today, false),
+    // Own QRIS orders still open: paid but not saved, or waiting and not expired (RLS: own rows).
+    midtrans
+      ? supabase
+          .from("midtrans_payments")
+          .select("order_id, status, amount, expiry_time, barber_id, booking_id")
+          .eq("created_by", profile.id)
+          .is("finalized_at", null)
+          .or(`status.eq.settlement,and(status.eq.pending,expiry_time.gt.${new Date().toISOString()})`)
+          .order("created_at", { ascending: false })
+          .limit(10)
+      : Promise.resolve({ data: [], error: null }),
   ]);
   const booking = bookingId
     ? (
@@ -53,8 +66,19 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
       isFlexible: s.is_flexible_price,
       isAddon: s.is_addon,
     })),
-    payments: (payments.data ?? []).map((p) => ({ id: p.id, name: p.name, requiresProof: p.requires_proof })),
+    // The Midtrans method is offered only when the server key is set.
+    payments: (payments.data ?? [])
+      .filter((p) => midtrans || !p.gateway)
+      .map((p) => ({ id: p.id, name: p.name, requiresProof: p.requires_proof, gateway: !!p.gateway })),
   };
+  const openQris: OpenQris[] = (qrisRows.data ?? []).map((q) => ({
+    orderId: q.order_id,
+    amount: Number(q.amount),
+    expiry: q.expiry_time,
+    status: q.status === "settlement" ? "settlement" : "pending",
+    barberName: catalog.barbers.find((b) => b.id === q.barber_id)?.name ?? "-",
+    fromBooking: !!q.booking_id,
+  }));
 
   // "Jadikan transaksi": prefill from the booking. The link itself is validated again in the database.
   let fromBooking: FromBooking | null = null;
@@ -77,7 +101,7 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
     <div className="flex flex-col gap-6">
       <BarberTabs role={profile.role} current="/barber/kasir" />
       <PageHeader title="Kasir" eyebrow={<span className="text-sm text-muted">{formatDateLong(new Date())}</span>} />
-      <KasirView catalog={catalog} userId={profile.id} fromBooking={fromBooking} bookingError={bookingError} />
+      <KasirView catalog={catalog} userId={profile.id} fromBooking={fromBooking} bookingError={bookingError} openQris={openQris} />
       <section className="flex flex-col gap-4" aria-labelledby="hari-ini">
         <h2 id="hari-ini" className="text-xl font-semibold">
           Transaksi hari ini

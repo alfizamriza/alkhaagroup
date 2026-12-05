@@ -91,8 +91,11 @@ create table public.payment_methods (
   id         uuid primary key default gen_random_uuid(),
   name       text not null unique,
   is_active  boolean not null default true,
-  requires_proof boolean not null default false  -- kasir wajib foto bukti bayar (QRIS, transfer)
+  requires_proof boolean not null default false,  -- kasir wajib foto bukti bayar (QRIS, transfer)
+  -- 'midtrans' = paid through Midtrans QRIS only (create_barber_transaction checks). Migration 20261212.
+  gateway    text check (gateway is null or gateway = 'midtrans')
 );
+create unique index payment_methods_gateway_uq on public.payment_methods (gateway) where gateway is not null;
 
 create table public.expense_categories (
   id         uuid primary key default gen_random_uuid(),
@@ -550,6 +553,28 @@ $$;
 create trigger trg_guard_rent_payment
   before insert or update on public.rent_payments
   for each row execute function public.guard_rent_payment();
+
+-- QRIS Midtrans (payment_methods.gateway) is for the barber kasir only (migration 20261213).
+create or replace function public.guard_rent_payment_method()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if new.payment_method_id is not null and exists (
+    select 1 from payment_methods where id = new.payment_method_id and gateway is not null
+  ) then
+    raise exception 'Metode QRIS (Midtrans) hanya untuk kasir barber' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.guard_rent_payment_method() from public, anon, authenticated;
+
+create trigger trg_guard_rent_payment_method
+  before insert or update of payment_method_id on public.rent_payments
+  for each row execute function public.guard_rent_payment_method();
 
 -- Invoices are created only here (amount = room price). Periods anchored to start_date
 -- (start + n months/years); every period starting on or before today + 7 and not after end_date;
@@ -1014,7 +1039,8 @@ create or replace function public.create_barber_transaction(
   p_customer_name     text,
   p_items             jsonb,
   p_proof_path        text default null,
-  p_booking_id        uuid default null
+  p_booking_id        uuid default null,
+  p_midtrans_order_id text default null
 )
 returns jsonb
 language plpgsql security invoker
@@ -1025,6 +1051,8 @@ declare
   v_item     jsonb;
   v_service  public.services%rowtype;
   v_requires boolean;
+  v_gateway  text;
+  v_mp       public.midtrans_payments%rowtype;
   v_proof    text := nullif(btrim(p_proof_path), '');
   v_name     text := nullif(btrim(p_customer_name), '');
   v_qty      int;
@@ -1038,14 +1066,45 @@ begin
     raise exception 'Tukang cukur tidak ditemukan atau nonaktif';
   end if;
 
-  select requires_proof into v_requires
+  select requires_proof, gateway into v_requires, v_gateway
   from payment_methods where id = p_payment_method_id and is_active;
   if not found then
     raise exception 'Metode bayar tidak valid';
   end if;
 
-  if v_requires and v_proof is null then
-    raise exception 'Bukti pembayaran wajib untuk metode ini';
+  if p_midtrans_order_id is null then
+    -- Unchanged path. The Midtrans method needs a paid order (below).
+    if v_gateway is not null then
+      raise exception 'Metode ini hanya untuk pembayaran QRIS Midtrans yang sudah lunas';
+    end if;
+    if v_requires and v_proof is null then
+      raise exception 'Bukti pembayaran wajib untuk metode ini';
+    end if;
+  else
+    select * into v_mp from midtrans_payments where order_id = p_midtrans_order_id;  -- RLS: own rows / SA
+    if not found or v_mp.created_by is distinct from auth.uid() then
+      raise exception 'Pembayaran QRIS tidak ditemukan' using errcode = '42501';
+    end if;
+    if v_mp.status <> 'settlement' then
+      raise exception 'Pembayaran QRIS belum lunas';
+    end if;
+    if v_mp.finalized_at is not null then
+      raise exception 'Pembayaran QRIS ini sudah menjadi transaksi';
+    end if;
+    if v_gateway is distinct from 'midtrans'
+       or p_payment_method_id is distinct from v_mp.payment_method_id
+       or p_barber_id is distinct from v_mp.barber_id
+       or p_items is distinct from v_mp.items
+       or v_name is distinct from v_mp.customer_name then
+      raise exception 'Data transaksi tidak sama dengan pembayaran QRIS' using errcode = '22023';
+    end if;
+    if v_proof is not null then
+      raise exception 'Pembayaran QRIS Midtrans tidak memakai foto bukti';
+    end if;
+    -- The booking comes from the order row (set at charge time), never from the client.
+    if p_booking_id is distinct from v_mp.booking_id then
+      raise exception 'Booking tidak sama dengan pembayaran QRIS' using errcode = '22023';
+    end if;
   end if;
 
   if v_proof is not null then
@@ -1099,9 +1158,21 @@ begin
     values (v_id, v_service.id, v_qty, v_price);
   end loop;
 
-  -- 3) optional: link the booking (status -> selesai) in this same database transaction
+  -- 3) optional: link the booking (status -> selesai) in this same database transaction.
+  --    A paid QRIS order is always saved: if its booking was rejected, cancelled or used meanwhile,
+  --    the transaction is saved without the link instead of blocking money already received.
   if p_booking_id is not null then
-    perform public.link_booking_transaction(p_booking_id, v_id);
+    if p_midtrans_order_id is null or exists (
+      select 1 from bookings
+      where id = p_booking_id and transaction_id is null and status not in ('ditolak', 'batal')
+    ) then
+      perform public.link_booking_transaction(p_booking_id, v_id);
+    end if;
+  end if;
+
+  -- 4) optional: link the paid Midtrans order (checks total = amount; same database transaction)
+  if p_midtrans_order_id is not null then
+    perform public.midtrans_link_transaction(p_midtrans_order_id, v_id);
   end if;
 
   return jsonb_build_object(
@@ -1111,8 +1182,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid) from public, anon;
-grant execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid) to authenticated;
+revoke execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid, text) from public, anon;
+grant execute on function public.create_barber_transaction(uuid, uuid, text, jsonb, text, uuid, text) to authenticated;
 
 
 -- =====================================================================
@@ -2195,6 +2266,146 @@ $;
 
 
 -- =====================================================================
+-- 7c. MIDTRANS QRIS (migration 20261212_midtrans_qris.sql)
+--     midtrans_payments is written only by the server (service_role). create_barber_transaction
+--     (section above) links a paid order through midtrans_link_transaction().
+-- =====================================================================
+
+-- ---------- 2. midtrans_payments ----------
+create table public.midtrans_payments (
+  id                      uuid primary key default gen_random_uuid(),
+  order_id                text not null unique check (order_id ~ '^TRJ-[0-9]{14}-[A-Z0-9]{6}$'),
+  midtrans_transaction_id text,
+  status                  text not null default 'pending'
+                          check (status in ('pending', 'settlement', 'expire', 'cancel', 'deny', 'failure')),
+  fraud_status            text,
+  amount                  numeric(12,2) not null check (amount > 0),
+  items                   jsonb not null check (jsonb_typeof(items) = 'array'
+                                                and jsonb_array_length(items) between 1 and 30),
+  barber_id               uuid not null references public.barbers(id),
+  payment_method_id       uuid not null references public.payment_methods(id),
+  customer_name           text check (customer_name is null or char_length(customer_name) <= 80),
+  booking_id              uuid references public.bookings(id) on delete set null,  -- migration 20261213
+  qr_url                  text,
+  expiry_time             timestamptz,
+  raw_payload             jsonb,
+  transaction_id          uuid unique references public.barber_transactions(id) on delete set null,
+  finalized_at            timestamptz,  -- stays set when a correction later deletes the transaction
+  created_by              uuid not null default auth.uid() references public.profiles(id),
+  created_at              timestamptz not null default now(),
+  updated_at              timestamptz not null default now()
+);
+create index midtrans_payments_owner_idx
+  on public.midtrans_payments (created_by, status, created_at);
+create index midtrans_payments_booking_idx on public.midtrans_payments (booking_id) where booking_id is not null;
+
+create trigger trg_midtrans_payments_updated before update on public.midtrans_payments
+  for each row execute function public.set_updated_at();
+create trigger trg_log_midtrans_payments after insert or update or delete on public.midtrans_payments
+  for each row execute function public.log_changes();
+
+alter table public.midtrans_payments enable row level security;
+revoke all on public.midtrans_payments from anon, authenticated;
+grant select on public.midtrans_payments to authenticated;
+create policy "midtrans_select_own" on public.midtrans_payments
+  for select to authenticated
+  using (public.app_role() = 'kasir_barber' and created_by = auth.uid());
+create policy "midtrans_select_sa" on public.midtrans_payments
+  for select to authenticated
+  using (public.app_role() = 'super_admin');
+-- No insert/update/delete policy: only service_role (server) writes.
+
+-- ---------- 3. Status changes (webhook + polling) ----------
+create or replace function public.midtrans_apply_status(
+  p_order_id       text,
+  p_status         text,
+  p_fraud_status   text,
+  p_gross_amount   numeric,
+  p_transaction_id text,
+  p_raw            jsonb
+)
+returns text
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v     midtrans_payments%rowtype;
+  v_new text;
+begin
+  select * into v from midtrans_payments where order_id = p_order_id for update;
+  if not found then
+    raise exception 'Order tidak dikenal' using errcode = 'P0002';
+  end if;
+  if p_gross_amount is distinct from v.amount then
+    raise exception 'Nominal tidak cocok' using errcode = '22023';
+  end if;
+
+  v_new := case
+    when p_status in ('settlement', 'capture') and coalesce(p_fraud_status, 'accept') = 'accept' then 'settlement'
+    when p_status in ('settlement', 'capture') and p_fraud_status = 'deny' then 'deny'
+    when p_status in ('pending', 'expire', 'cancel', 'deny', 'failure') then p_status
+    else null  -- challenge, refund, unknown: record the payload only
+  end;
+
+  if v_new is null or v.status = 'settlement' or (v.status <> 'pending' and v_new <> 'settlement') then
+    update midtrans_payments set raw_payload = p_raw where id = v.id;
+    return v.status;
+  end if;
+
+  update midtrans_payments
+  set status = v_new,
+      fraud_status = p_fraud_status,
+      midtrans_transaction_id = coalesce(p_transaction_id, midtrans_transaction_id),
+      raw_payload = p_raw
+  where id = v.id;
+  return v_new;
+end;
+$$;
+revoke all on function public.midtrans_apply_status(text, text, text, numeric, text, jsonb) from public, anon, authenticated;
+grant execute on function public.midtrans_apply_status(text, text, text, numeric, text, jsonb) to service_role;
+
+-- ---------- 4. Link a paid order to its transaction ----------
+create or replace function public.midtrans_link_transaction(p_order_id text, p_transaction_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v   midtrans_payments%rowtype;
+  trx barber_transactions%rowtype;
+begin
+  select * into v from midtrans_payments where order_id = p_order_id for update;  -- serialises finalize
+  if not found or v.created_by is distinct from auth.uid() then
+    raise exception 'Pembayaran QRIS tidak ditemukan' using errcode = '42501';
+  end if;
+  if v.status <> 'settlement' then
+    raise exception 'Pembayaran QRIS belum lunas';
+  end if;
+  if v.finalized_at is not null then
+    raise exception 'Pembayaran QRIS ini sudah menjadi transaksi';
+  end if;
+
+  select * into trx from barber_transactions where id = p_transaction_id;
+  if not found
+     or trx.created_by is distinct from auth.uid()
+     or trx.payment_method_id is distinct from v.payment_method_id
+     or trx.barber_id is distinct from v.barber_id then
+    raise exception 'Transaksi tidak sesuai dengan pembayaran QRIS' using errcode = '42501';
+  end if;
+  if trx.total is distinct from v.amount then
+    raise exception 'Total transaksi (%) tidak sama dengan nominal QRIS (%). Hubungi Super Admin.', trx.total, v.amount;
+  end if;
+
+  update midtrans_payments
+  set transaction_id = p_transaction_id, finalized_at = now()
+  where id = v.id;
+end;
+$$;
+revoke all on function public.midtrans_link_transaction(text, uuid) from public, anon;
+grant execute on function public.midtrans_link_transaction(text, uuid) to authenticated;
+
+
+-- =====================================================================
 -- 8. STORAGE
 --    media   = privat (KTP, perjanjian, bukti bayar, nota)
 --    gallery = publik (foto kost, kamar, barber, tukang cukur)
@@ -2257,6 +2468,8 @@ create policy "gallery_delete" on storage.objects
 -- Metode pembayaran
 insert into public.payment_methods (name, requires_proof) values
   ('Tunai', false), ('Transfer Bank', true), ('QRIS', true);
+insert into public.payment_methods (name, requires_proof, gateway) values
+  ('QRIS (Midtrans)', false, 'midtrans');
 
 -- Kategori pengeluaran
 insert into public.expense_categories (business, name) values

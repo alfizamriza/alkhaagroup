@@ -94,7 +94,7 @@ const SNAP_TABLES = [
   "profiles", "barbers", "barber_category_commissions", "barber_transactions", "transaction_items", "bookings",
   "expenses", "stock_items", "stock_movements", "media_files", "rooms", "room_types", "facilities", "room_facilities",
   "tenants", "rent_invoices", "rent_payments", "payment_methods", "expense_categories", "services", "service_categories",
-  "corrections",
+  "corrections", "midtrans_payments",
 ];
 /** Row counts plus key rows. Activity-log rows are excluded on purpose (the log is append-only). */
 export async function snapshot(client) {

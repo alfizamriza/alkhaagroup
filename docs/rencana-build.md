@@ -74,6 +74,38 @@ Kerjakan berurutan. Setiap tahap punya kriteria selesai; jangan lanjut sebelum t
 
 **Selesai bila:** pelanggan tanpa akun bisa booking, booking muncul di daftar kasir, dan akses langsung ke tabel `bookings` dari klien anonim ditolak.
 
+## Tambahan — QRIS Midtrans di kasir barber
+
+Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti tetap ada sebagai cadangan.
+
+- [x] Migration `20261212_midtrans_qris.sql`: kolom `payment_methods.gateway`, metode "QRIS (Midtrans)", tabel `midtrans_payments` (ditulis hanya oleh server dengan secret key; kasir membaca baris sendiri, Super Admin semua), fungsi `midtrans_apply_status` (idempoten, settlement final, nominal harus sama) dan `midtrans_link_transaction`, `create_barber_transaction` menerima `p_midtrans_order_id`
+- [x] Migration `20261213_midtrans_booking_guard.sql`: trigger `guard_rent_payment_method` menolak metode ber-gateway di `rent_payments`; kolom `midtrans_payments.booking_id` (booking dipilih saat QR dibuat, dipakai saat finalize, tidak diambil dari client)
+- [x] Server: `src/lib/midtrans.ts` (charge, status, cancel/expire, verifikasi signature), Server Action `qris-actions.ts` (total dihitung dari katalog di server, maksimal 3 QRIS pending per kasir), webhook `/api/midtrans/notification` (signature, status ditanya ulang ke Midtrans, 200 untuk notifikasi sah termasuk duplikat), gambar QR lewat `/api/midtrans/qr/[orderId]`
+- [x] UI kasir: panel QR dengan hitung mundur, polling 3 detik, batal, daftar "QRIS Midtrans yang perlu diselesaikan"
+- [x] Uji `scripts/e2e/tests/midtrans.mjs` terhadap stub lokal
+- [ ] Uji terhadap sandbox Midtrans asli (charge Rp 1.000, gambar QR, status, batal, order tak dikenal) lalu sesuaikan parser bila bentuk respons berbeda. Tertunda: kunci di `.env.local` ditolak sandbox (HTTP 401)
+
+**Environment** (server saja, jangan di-commit, jangan dicetak ke log):
+
+| Variabel | Isi |
+|---|---|
+| `MIDTRANS_SERVER_KEY` | Server key Midtrans. Kosong: metode "QRIS (Midtrans)" disembunyikan dari kasir |
+| `MIDTRANS_IS_PRODUCTION` | `false` untuk sandbox, `true` hanya dengan kunci production |
+| `MIDTRANS_SIGNATURE_SECRET_KEY` | Signature Secret Key dari dashboard Midtrans (sejak 28 Okt 2026 terpisah dari server key). Kosong: webhook menjawab 503 |
+| `MIDTRANS_SIGNATURE_SECRET_KEY_OLD` | Opsional. Kunci signature lama, hanya selama rotasi; kosongkan setelah rotasi selesai |
+
+`NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` tidak dipakai. Verifikasi signature tidak punya cadangan ke server key: hanya Signature Secret Key (dan `_OLD` selama rotasi). Setelah uji sandbox asli lolos, pastikan tetap begitu dan hapus `_OLD` bila tidak sedang rotasi.
+
+**Langkah go-live:**
+
+1. Uji sandbox asli lolos (butir yang belum dicentang di atas), termasuk notifikasi sungguhan dari dashboard sandbox ke URL webhook.
+2. Di akun Midtrans production: aktifkan metode QRIS (pengajuan dan persetujuan Midtrans), pastikan acquirer GoPay aktif.
+3. Buat server key production dan Signature Secret Key production di dashboard (server key hanya tampil sekali; simpan langsung ke Vercel).
+4. Di Vercel (Production): isi `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SIGNATURE_SECRET_KEY` dengan kunci production, `MIDTRANS_IS_PRODUCTION=true`, kosongkan `MIDTRANS_SIGNATURE_SECRET_KEY_OLD`. Jangan isi `MIDTRANS_API_BASE_URL` (hanya untuk stub uji; diabaikan saat production).
+5. Di dashboard production, set Payment Notification URL ke `https://<domain-produksi>/api/midtrans/notification`.
+6. Deploy ulang, lalu uji satu transaksi kecil sungguhan: QR tampil, bayar, transaksi tersimpan, status di dashboard Midtrans `settlement`.
+7. Pantau log Vercel beberapa hari: pesan `midtrans notification: ...` hanya memuat order_id.
+
 ## Tahap 7 — PWA dan poles
 
 - [ ] Manifest, ikon, bisa dipasang di layar HP

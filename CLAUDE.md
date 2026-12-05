@@ -60,9 +60,15 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SECRET_KEY=
 TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
+MIDTRANS_SERVER_KEY=
+MIDTRANS_IS_PRODUCTION=
+MIDTRANS_SIGNATURE_SECRET_KEY=
+MIDTRANS_SIGNATURE_SECRET_KEY_OLD=
 ```
 
-`TURNSTILE_*` dipakai halaman `/booking` (dibaca di server). Lokal: kunci uji Cloudflare (lihat `.env.example`); produksi: kunci asli di Vercel. `TURNSTILE_SECRET_KEY` hanya di server, sama seperti `SUPABASE_SECRET_KEY`.
+`TURNSTILE_*` dipakai halaman `/booking` (dibaca di server). Lokal: kunci uji Cloudflare (lihat `scripts/e2e/README.md`); produksi: kunci asli di Vercel. `TURNSTILE_SECRET_KEY` hanya di server, sama seperti `SUPABASE_SECRET_KEY`.
+
+`MIDTRANS_*` dipakai QRIS Midtrans di kasir barber (`src/lib/midtrans.ts`, `import "server-only"`). Semua kunci hanya di server; jangan dicetak ke log. `NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` tidak dipakai. `MIDTRANS_SIGNATURE_SECRET_KEY_OLD` hanya diisi selama rotasi kunci. Langkah go-live: `docs/rencana-build.md`.
 
 ## Perintah
 

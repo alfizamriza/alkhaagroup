@@ -27,6 +27,8 @@ Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menj
 | `tests/laporan.mjs` | Tahap 5: dashboard, laporan, export Excel dan PDF, slip gaji, log aktivitas, `report_*` ditolak untuk role lain |
 | `tests/koreksi.mjs` | Koreksi Super Admin: ubah item dan hapus transaksi, hapus pembayaran, batalkan dan hapus tagihan, ubah dan hapus pengeluaran, `guard_correction` menolak perubahan langsung, tabel `corrections`, laporan/PDF/Excel/slip, penolakan kasir, admin kost, dan anonim |
 | `tests/booking.mjs` | Tahap 6: halaman `/booking` tanpa login, Turnstile, validasi, jam direbut, kapasitas per jam, batas per IP, anon tidak bisa `create_booking` atau membaca `bookings`, booking muncul di daftar kasir |
+| `tests/midtrans.mjs` | QRIS Midtrans terhadap stub: signature webhook, duplikat, nominal tidak cocok, settlement tidak turun, finalize sekali (juga paralel), order orang lain ditolak, RLS `midtrans_payments`, guard `rent_payments`, hitung mundur, booking tetap tertaut setelah QR dibuka ulang, batas 3 pending, batal, kedaluwarsa, Midtrans mati |
+| `midtrans-stub.mjs` | Pengganti lokal Midtrans Core API (port 3126) untuk `tests/midtrans.mjs`; tidak memakai kunci asli |
 
 Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).
 
@@ -48,6 +50,8 @@ Salin `.env.test.example` menjadi `.env.test` di root project, lalu isi nilainya
 Aplikasi yang diuji memakai `.env.local` saat `npm run build` dan `next start`. Pastikan `.env.local` dan `.env.test` menunjuk project Supabase yang sama.
 
 **Turnstile.** Saat runner menjalankan `next start` sendiri, ia memasang kunci uji Cloudflare (`TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`) yang selalu lolos, menimpa nilai di `.env.local`. Bila aplikasi sudah berjalan sebelum uji (misalnya `npm run dev`), uji `booking` memakai kunci milik aplikasi itu dan bisa gagal bila kuncinya asli.
+
+**Midtrans.** Runner juga memasang `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SIGNATURE_SECRET_KEY` palsu, `MIDTRANS_IS_PRODUCTION=false`, dan `MIDTRANS_API_BASE_URL=http://127.0.0.1:3126` saat menjalankan `next start`, sehingga aplikasi bicara dengan `midtrans-stub.mjs` (dijalankan oleh `tests/midtrans.mjs`), bukan dengan Midtrans. Bila aplikasi sudah berjalan sebelum uji, uji `midtrans` gagal kecuali aplikasi itu dijalankan dengan env yang sama. Port 3126 harus kosong.
 
 ## Aturan data uji
 
@@ -91,6 +95,8 @@ Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun bia
 7. `20261209_reports.sql`
 8. `20261210_corrections.sql`
 9. `20261211_booking_public.sql`
+10. `20261212_midtrans_qris.sql`
+11. `20261213_midtrans_booking_guard.sql`
 
 Migration baru ditambahkan dengan awalan tanggal agar urutan nama sama dengan urutan jalan. Setelah skema berubah, regenerasi tipe (`src/types/database.ts`).
 

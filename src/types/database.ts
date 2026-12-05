@@ -559,8 +559,126 @@ export type Database = {
           },
         ]
       }
+      midtrans_payments: {
+        Row: {
+          amount: number
+          barber_id: string
+          booking_id: string | null
+          created_at: string
+          created_by: string
+          customer_name: string | null
+          expiry_time: string | null
+          finalized_at: string | null
+          fraud_status: string | null
+          id: string
+          items: NonNullable<Json>
+          midtrans_transaction_id: string | null
+          order_id: string
+          payment_method_id: string
+          qr_url: string | null
+          raw_payload: Json | null
+          status: string
+          transaction_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          barber_id: string
+          booking_id?: string | null
+          created_at?: string
+          created_by?: string
+          customer_name?: string | null
+          expiry_time?: string | null
+          finalized_at?: string | null
+          fraud_status?: string | null
+          id?: string
+          items: NonNullable<Json>
+          midtrans_transaction_id?: string | null
+          order_id: string
+          payment_method_id: string
+          qr_url?: string | null
+          raw_payload?: Json | null
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          barber_id?: string
+          booking_id?: string | null
+          created_at?: string
+          created_by?: string
+          customer_name?: string | null
+          expiry_time?: string | null
+          finalized_at?: string | null
+          fraud_status?: string | null
+          id?: string
+          items?: NonNullable<Json>
+          midtrans_transaction_id?: string | null
+          order_id?: string
+          payment_method_id?: string
+          qr_url?: string | null
+          raw_payload?: Json | null
+          status?: string
+          transaction_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "midtrans_payments_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "barbers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "barbers_pick"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "public_barbers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: true
+            referencedRelation: "barber_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_methods: {
         Row: {
+          gateway: string | null
           id: string
           is_active: boolean
           name: string
@@ -568,12 +686,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          gateway?: string | null
           id?: string
           is_active?: boolean
           name: string
           requires_proof?: boolean
         }
         Update: {
+          gateway?: string | null
           id?: string
           is_active?: boolean
           name?: string
@@ -1462,6 +1582,7 @@ export type Database = {
           p_booking_id?: string
           p_customer_name: string
           p_items: Json
+          p_midtrans_order_id?: string
           p_payment_method_id: string
           p_proof_path?: string
         }
@@ -1486,6 +1607,21 @@ export type Database = {
       }
       link_booking_transaction: {
         Args: { p_booking_id: string; p_transaction_id: string }
+        Returns: undefined
+      }
+      midtrans_apply_status: {
+        Args: {
+          p_fraud_status: string
+          p_gross_amount: number
+          p_order_id: string
+          p_raw: Json
+          p_status: string
+          p_transaction_id: string
+        }
+        Returns: string
+      }
+      midtrans_link_transaction: {
+        Args: { p_order_id: string; p_transaction_id: string }
         Returns: undefined
       }
       report_barbers: {
