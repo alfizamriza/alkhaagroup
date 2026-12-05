@@ -58,9 +58,9 @@ export function BookingView({ rows }: { rows: BookingRow[] }) {
   const visible = filter === "semua" ? rows : rows.filter((r) => r.status === filter);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {notice && <FormMessage tone="success">{notice}</FormMessage>}
-      <div role="group" aria-label="Filter status booking" className="flex gap-2 overflow-x-auto pb-1">
+      <div role="group" aria-label="Filter status booking" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <Chip
             key={f.value}

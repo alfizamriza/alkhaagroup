@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>Tidak ada koneksi · Alkhaa Group</title>
+<!-- Self-contained on purpose: shown by the service worker when there is no network, so it cannot
+     load any other file except the cached icon. -->
+<style>
+  body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: #ececec; color: #0f0f0f; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { margin: 16px; max-width: 420px; background: #fff; border-radius: 24px; padding: 32px 24px; text-align: center; }
+  img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { font-size: 1.25rem; margin: 20px 0 8px; }
+  p { color: #8a8a8a; font-size: .9rem; line-height: 1.5; margin: 0 0 24px; }
+  button { min-height: 48px; width: 100%; border: 0; border-radius: 999px; background: #111; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="">
+  <h1>Tidak ada koneksi internet</h1>
+  <p>Alkhaa Group butuh internet untuk membuka dan menyimpan data. Periksa Wi-Fi atau data seluler, lalu coba lagi.</p>
+  <button type="button" onclick="location.reload()">Coba lagi</button>
+</main>
+</body>
+</html>

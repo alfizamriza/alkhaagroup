@@ -114,7 +114,7 @@ for (const key of ["kasir", "kost"]) {
 // reset password: capture the real request, then replay it with a short password (server validation)
 {
   const card = await cardFor(sa, creds.kasir.email);
-  await card.getByRole("button", { name: "Reset password" }).click();
+  await card.getByRole("button", { name: "Ganti password" }).click();
   await sa.fill("#reset-password", creds.kasir.password);
   const [req] = await Promise.all([
     sa.waitForRequest((r) => r.method() === "POST" && !!r.headers()["next-action"]),

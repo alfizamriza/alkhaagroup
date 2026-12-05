@@ -10,12 +10,8 @@ export default function LoginPage() {
       <div className="w-full max-w-sm rounded-[32px] bg-bg p-3">
         <div className="flex flex-col gap-6 rounded-card bg-surface p-6 sm:p-8">
           <div className="flex items-center gap-2">
-            <span
-              aria-hidden
-              className="inline-flex size-10 items-center justify-center rounded-full bg-surface-dark text-xs font-extrabold text-accent"
-            >
-              AG
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- tiny static app icon */}
+            <img src="/icons/icon-192.png" alt="" width={40} height={40} className="size-10 rounded-[12px]" />
             <span className="text-base font-bold tracking-tight">Alkhaa Group</span>
           </div>
           <div>

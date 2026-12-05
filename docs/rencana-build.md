@@ -110,10 +110,11 @@ Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti te
 
 ## Tahap 7 — PWA dan poles
 
-- [ ] Manifest, ikon, bisa dipasang di layar HP
-- [ ] Tampilan responsif di HP, tablet, dan desktop
-- [ ] State loading, kosong, dan error di semua halaman
-- [ ] Salin teks Bahasa Indonesia diperiksa
+- [x] Manifest, ikon, bisa dipasang di layar HP: `src/app/manifest.ts`, ikon dari `scripts/icons/glyph.svg` (`node scripts/generate-icons.mjs`; tanda "A" lime sementara, ganti bila klien punya logo), `apple-icon.png`, `appleWebApp`. Service worker `public/sw.js` hanya menyimpan `offline.html` dan ikon; halaman dan data tidak pernah di-cache dan tidak ada permintaan yang diulang otomatis (`experimental.useOffline` sengaja tidak dipakai karena mengulang Server Action, berisiko transaksi ganda). Banner "Tidak ada koneksi" saat perangkat offline. Ruang aman (safe area) untuk bar bawah di iPhone
+- [x] Tampilan responsif di HP, tablet, dan desktop: audit otomatis semua halaman per role di 390, 768, 1280 px (tanpa geser horizontal, target sentuh minimal 44 px), uji `scripts/e2e/tests/tampilan.mjs`
+- [x] State loading, kosong, dan error di semua halaman: `loading.tsx` dan `error.tsx` grup `(app)`, error boundary `/login` dan `/booking`, `not-found.tsx`, `global-error.tsx`; state kosong lewat komponen bersama (`EmptyState`)
+- [x] Salin teks Bahasa Indonesia diperiksa ("Reset password" menjadi "Ganti password", "Reset" filter menjadi "Hapus filter"); uji `tampilan` menolak kata Inggris umum di UI
+- [ ] Coba pasang di HP sungguhan setelah deploy (butuh HTTPS): Android Chrome "Instal aplikasi", iPhone Safari "Tambahkan ke Layar Utama"; cek kasir dengan satu tangan
 
 **Selesai bila:** aplikasi bisa dipasang di HP dan semua alur utama nyaman dipakai satu tangan.
 

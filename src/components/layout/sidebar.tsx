@@ -59,7 +59,7 @@ export function Sidebar({ role }: { role: Role }) {
 
       <nav
         aria-label="Menu utama"
-        className="fixed inset-x-3 bottom-3 z-20 flex items-center justify-around rounded-chip bg-surface px-2 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.08)] md:hidden"
+        className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 flex items-center justify-around rounded-chip bg-surface px-2 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.08)] md:hidden"
       >
         <NavLinks role={role} />
       </nav>

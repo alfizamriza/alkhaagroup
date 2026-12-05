@@ -264,6 +264,7 @@ const ktpDir = docs[0].storage_path.slice(0, docs[0].storage_path.lastIndexOf("/
 const ktpName = docs[0].storage_path.slice(ktpDir.length + 1);
 const ktpLeft = ((await sdb.storage.from("media").list(ktpDir)).data ?? []).some((f) => f.name === ktpName);
 check("SA: file KTP di storage terhapus", !ktpLeft);
+await sa.waitForFunction(() => document.querySelectorAll("a[aria-label^='Buka']").length === 1, null, { timeout: 10000 }).catch(() => {});
 check("SA: daftar dokumen tinggal 1", (await sa.locator("a[aria-label^='Buka']").count()) === 1);
 const log = (await sdb.from("activity_logs").select("action, user_id, old_data").eq("table_name", "media_files").eq("record_id", docs[0].id).eq("action", "DELETE")).data;
 check("log aktivitas: DELETE media_files oleh Super Admin tercatat", log?.length === 1 && log[0].user_id === sdb.uid && log[0].old_data?.storage_path === docs[0].storage_path);

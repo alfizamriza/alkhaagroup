@@ -209,12 +209,12 @@ await go(sa, "/pengaturan/akun");
 for (const k of ["kasir", "kost"]) {
   const act = card(sa, creds[k].email).getByRole("button", { name: "Aktifkan", exact: true });
   if (await act.count()) { await act.click(); await submit(sa); }
-  await card(sa, creds[k].email).getByRole("button", { name: "Reset password" }).click();
+  await card(sa, creds[k].email).getByRole("button", { name: "Ganti password" }).click();
   await sa.fill("#reset-password", creds[k].password);
   await submit(sa);
 }
 const kdb = await db(creds.kost), cdb = await db(creds.kasir);
-check("akun uji diaktifkan dengan password baru (lewat Reset password Super Admin)", !!kdb.uid && !!cdb.uid);
+check("akun uji diaktifkan dengan password baru (lewat Ganti password Super Admin)", !!kdb.uid && !!cdb.uid);
 
 // ---------- RLS: report_* for other roles ----------
 const FNS = [["report_guard", {}], ["report_totals", {}], ["report_trend", { p_grain: "day" }], ["report_barbers", {}], ["report_services", {}], ["report_payment_methods", {}], ["report_kost_rooms", {}], ["report_expense_categories", {}], ["report_occupancy", {}]];

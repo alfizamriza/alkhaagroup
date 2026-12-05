@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { ActionBell } from "@/components/layout/action-bell";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TodayHighlight } from "@/components/layout/today-highlight";
 import { TopBar } from "@/components/layout/top-bar";
+import { loadActionItems } from "@/lib/action-items";
 import { requireRole } from "@/lib/auth/session";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 
@@ -9,7 +11,7 @@ import { ROLE_LABEL } from "@/lib/auth/roles";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh p-2 sm:p-4">
-      <div className="mx-auto flex min-h-[calc(100dvh-1rem)] max-w-[1440px] gap-4 rounded-[32px] bg-bg p-3 pb-24 sm:min-h-[calc(100dvh-2rem)] sm:p-5 md:pb-5">
+      <div className="mx-auto flex min-h-[calc(100dvh-1rem)] max-w-[1440px] gap-4 rounded-[32px] bg-bg p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:min-h-[calc(100dvh-2rem)] sm:p-5 md:pb-5">
         <Suspense fallback={<ShellFallback />}>
           <Shell>{children}</Shell>
         </Suspense>
@@ -32,11 +34,20 @@ async function Shell({ children }: { children: React.ReactNode }) {
               <TodayHighlight role={profile.role} />
             </Suspense>
           }
+          actionBell={
+            <Suspense fallback={<ActionBell initial={null} />}>
+              <ActionBellLoader role={profile.role} userId={profile.id} />
+            </Suspense>
+          }
         />
         <main className="flex-1">{children}</main>
       </div>
     </>
   );
+}
+
+async function ActionBellLoader({ role, userId }: { role: Parameters<typeof loadActionItems>[0]; userId: string }) {
+  return <ActionBell initial={await loadActionItems(role, userId)} />;
 }
 
 function ShellFallback() {

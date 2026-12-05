@@ -1,4 +1,4 @@
-import { Bell, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { formatDate } from "@/lib/format";
@@ -14,19 +14,17 @@ type TopBarProps = {
   user: { name: string; roleLabel: string; email: string | null };
   /** Short highlight for today, shown in the lime segment (e.g. "3 booking · 2 tagihan jatuh tempo"). */
   todayHighlight?: ReactNode;
+  /** "Perlu ditindak" bell (streamed by the layout). */
+  actionBell?: ReactNode;
 };
 
-/** Logo, dark pill with today's info, then notification and avatar buttons. */
-export function TopBar({ user, todayHighlight }: TopBarProps) {
+/** Logo, dark pill with today's info, then the "perlu ditindak" bell and the avatar button. */
+export function TopBar({ user, todayHighlight, actionBell }: TopBarProps) {
   return (
     <div className="flex items-center gap-3">
       <span className="hidden shrink-0 items-center gap-2 md:inline-flex">
-        <span
-          aria-hidden
-          className="inline-flex size-9 items-center justify-center rounded-full bg-surface-dark text-xs font-extrabold text-accent"
-        >
-          AG
-        </span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny static app icon */}
+        <img src="/icons/icon-192.png" alt="" width={36} height={36} className="size-9 rounded-[10px]" />
         <span className="text-base font-bold tracking-tight">Alkhaa Group</span>
       </span>
 
@@ -46,15 +44,7 @@ export function TopBar({ user, todayHighlight }: TopBarProps) {
         )}
       </div>
 
-      <button
-        type="button"
-        aria-label="Notifikasi"
-        title="Notifikasi"
-        className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-white/70"
-      >
-        <Bell className="size-5" aria-hidden />
-        <span aria-hidden className="absolute right-3 top-2.5 size-2 rounded-full bg-danger" />
-      </button>
+      {actionBell}
       <UserMenu name={user.name} roleLabel={user.roleLabel} email={user.email} />
     </div>
   );

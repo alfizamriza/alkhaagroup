@@ -516,7 +516,7 @@ export function KasirView({
       {cart.length > 0 && (
         <a
           href="#keranjang"
-          className="fixed inset-x-3 bottom-20 z-20 flex min-h-14 items-center justify-between gap-3 rounded-chip bg-surface-dark px-5 text-white shadow-[0_4px_24px_rgba(0,0,0,0.2)] lg:hidden"
+          className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex min-h-14 items-center justify-between gap-3 rounded-chip bg-surface-dark px-5 text-white shadow-[0_4px_24px_rgba(0,0,0,0.2)] lg:hidden"
         >
           <span className="text-sm">{itemCount} item</span>
           <span className="font-semibold tabular-nums">{formatRupiah(previewTotal)} · Keranjang</span>

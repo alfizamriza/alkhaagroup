@@ -180,7 +180,7 @@ export default async function ActivityLogPage({ searchParams }: PageProps<"/peng
               Terapkan
             </button>
             <Link href="/pengaturan/log-aktivitas" className="inline-flex min-h-11 items-center justify-center rounded-chip bg-bg px-4 text-sm font-semibold hover:bg-line">
-              Reset
+              Hapus filter
             </Link>
           </div>
         </form>
@@ -225,7 +225,7 @@ export default async function ActivityLogPage({ searchParams }: PageProps<"/peng
                 )}
                 {diff.length > 0 && (
                   <details className="mt-2 text-xs">
-                    <summary className="cursor-pointer select-none font-semibold">
+                    <summary className="flex min-h-11 cursor-pointer select-none items-center font-semibold">
                       {diff.length} kolom berubah: {diff.map((d) => d.key).join(", ")}
                     </summary>
                     <dl className="mt-2 grid gap-1">

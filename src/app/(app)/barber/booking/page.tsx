@@ -45,7 +45,7 @@ export default async function BookingPage({ searchParams }: PageProps<"/barber/b
     barberName: b.barber_id ? (barberName.get(b.barber_id) ?? "-") : null,
   }));
 
-  const nav = "inline-flex size-11 items-center justify-center rounded-full bg-surface hover:bg-white/70";
+  const nav = "inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface hover:bg-white/70";
   return (
     <div className="flex flex-col gap-6">
       <BarberTabs role={profile.role} current="/barber/booking" />
@@ -53,7 +53,7 @@ export default async function BookingPage({ searchParams }: PageProps<"/barber/b
         title="Booking"
         eyebrow={<span className="text-sm text-muted">{formatDateLong(`${date}T12:00:00+07:00`)}</span>}
         action={
-          <form method="get" className="flex items-center gap-2">
+          <form method="get" className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
             <Link href={`/barber/booking?tanggal=${shiftDate(date, -1)}`} className={nav} aria-label="Hari sebelumnya">
               <ChevronLeft className="size-4" aria-hidden />
             </Link>
@@ -65,9 +65,9 @@ export default async function BookingPage({ searchParams }: PageProps<"/barber/b
               name="tanggal"
               type="date"
               defaultValue={date}
-              className="min-h-11 rounded-chip bg-surface px-4 text-sm outline-none focus:ring-2 focus:ring-ink"
+              className="min-h-11 min-w-0 flex-1 rounded-chip bg-surface px-4 text-sm outline-none focus:ring-2 focus:ring-ink sm:flex-none"
             />
-            <button type="submit" className="inline-flex min-h-11 items-center rounded-chip bg-surface-dark px-4 text-sm font-semibold text-white">
+            <button type="submit" className="inline-flex min-h-11 shrink-0 items-center rounded-chip bg-surface-dark px-4 text-sm font-semibold text-white">
               Tampilkan
             </button>
             <Link href={`/barber/booking?tanggal=${shiftDate(date, 1)}`} className={nav} aria-label="Hari berikutnya">

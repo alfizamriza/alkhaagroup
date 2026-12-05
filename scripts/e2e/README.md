@@ -28,6 +28,7 @@ Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menj
 | `tests/koreksi.mjs` | Koreksi Super Admin: ubah item dan hapus transaksi, hapus pembayaran, batalkan dan hapus tagihan, ubah dan hapus pengeluaran, `guard_correction` menolak perubahan langsung, tabel `corrections`, laporan/PDF/Excel/slip, penolakan kasir, admin kost, dan anonim |
 | `tests/booking.mjs` | Tahap 6: halaman `/booking` tanpa login, Turnstile, validasi, jam direbut, kapasitas per jam, batas per IP, anon tidak bisa `create_booking` atau membaca `bookings`, booking muncul di daftar kasir |
 | `tests/midtrans.mjs` | QRIS Midtrans terhadap stub: signature webhook, duplikat, nominal tidak cocok, settlement tidak turun, finalize sekali (juga paralel), order orang lain ditolak, RLS `midtrans_payments`, guard `rent_payments`, hitung mundur, booking tetap tertaut setelah QR dibuka ulang, batas 3 pending, batal, kedaluwarsa, Midtrans mati |
+| `tests/tampilan.mjs` | Tahap 7: file PWA tanpa login, manifest, service worker, bisa dipasang (Chrome), halaman dan banner offline, cache tanpa data; audit semua halaman per role di 390/768/1280 px (geser horizontal, target sentuh 44 px, kata Inggris). Tidak membuat data |
 | `midtrans-stub.mjs` | Pengganti lokal Midtrans Core API (port 3126) untuk `tests/midtrans.mjs`; tidak memakai kunci asli |
 
 Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).

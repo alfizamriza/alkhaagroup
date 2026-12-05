@@ -134,7 +134,7 @@ export function AccountsView({
                       className={smallBtn}
                       onClick={() => setMode({ type: "password", account: a })}
                     >
-                      <KeyRound className="size-4" aria-hidden /> Reset password
+                      <KeyRound className="size-4" aria-hidden /> Ganti password
                     </button>
                     <button
                       type="button"
@@ -167,7 +167,7 @@ export function AccountsView({
       <Dialog
         open={mode?.type === "password"}
         onClose={close}
-        title="Reset password"
+        title="Ganti password"
         description={mode?.type === "password" ? mode.account.fullName : undefined}
       >
         {mode?.type === "password" && <PasswordForm account={mode.account} onDone={done} />}
