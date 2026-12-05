@@ -83,7 +83,8 @@ Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti te
 - [x] Server: `src/lib/midtrans.ts` (charge, status, cancel/expire, verifikasi signature), Server Action `qris-actions.ts` (total dihitung dari katalog di server, maksimal 3 QRIS pending per kasir), webhook `/api/midtrans/notification` (signature, status ditanya ulang ke Midtrans, 200 untuk notifikasi sah termasuk duplikat), gambar QR lewat `/api/midtrans/qr/[orderId]`
 - [x] UI kasir: panel QR dengan hitung mundur, polling 3 detik, batal, daftar "QRIS Midtrans yang perlu diselesaikan"
 - [x] Uji `scripts/e2e/tests/midtrans.mjs` terhadap stub lokal
-- [ ] Uji terhadap sandbox Midtrans asli (charge Rp 1.000, gambar QR, status, batal, order tak dikenal) lalu sesuaikan parser bila bentuk respons berbeda. Tertunda: kunci di `.env.local` ditolak sandbox (HTTP 401)
+- [x] Uji terhadap sandbox Midtrans asli (5 Des 2026): charge, gambar QR, status, batal, expire, order tak dikenal; lalu lewat UI kasir: QR asli, hitung mundur dari `expiry_time` Midtrans (15 menit), bayar di simulator sandbox, polling menangkap settlement, transaksi tersimpan; batal. Temuan: URL gambar QR (`image/png`) tidak butuh auth, jadi server key tidak lagi dikirim ke sana; kode status cancel `200`, expire `407`, tidak bisa diubah `412`, order tak dikenal `404` (semua HTTP 200); kunci salah memberi HTTP 401 `{"error":"Unauthorized"}`
+- [ ] Uji notifikasi webhook sungguhan dari Midtrans: perlu URL publik (deploy preview) dan `MIDTRANS_SIGNATURE_SECRET_KEY`. Signature di respons status sandbox tidak dihitung dengan server key, sesuai dokumen (Signature Secret Key)
 
 **Environment** (server saja, jangan di-commit, jangan dicetak ke log):
 
@@ -98,7 +99,8 @@ Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti te
 
 **Langkah go-live:**
 
-1. Uji sandbox asli lolos (butir yang belum dicentang di atas), termasuk notifikasi sungguhan dari dashboard sandbox ke URL webhook.
+1. Uji notifikasi webhook sungguhan di sandbox (butir yang belum dicentang di atas): deploy preview, isi `MIDTRANS_SIGNATURE_SECRET_KEY`, set Payment Notification URL sandbox ke `https://<preview>/api/midtrans/notification`, bayar lewat simulator, pastikan log `midtrans notification` tanpa peringatan.
+   Catatan dashboard: nilai "Signature Secret Key" juga berawalan `Mid-server-`; jangan tertukar dengan server key. Server key bernama hanya tampil sekali dan butuh izin Core API Write serta Cancel/Expire transaction Write.
 2. Di akun Midtrans production: aktifkan metode QRIS (pengajuan dan persetujuan Midtrans), pastikan acquirer GoPay aktif.
 3. Buat server key production dan Signature Secret Key production di dashboard (server key hanya tampil sekali; simpan langsung ke Vercel).
 4. Di Vercel (Production): isi `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SIGNATURE_SECRET_KEY` dengan kunci production, `MIDTRANS_IS_PRODUCTION=true`, kosongkan `MIDTRANS_SIGNATURE_SECRET_KEY_OLD`. Jangan isi `MIDTRANS_API_BASE_URL` (hanya untuk stub uji; diabaikan saat production).

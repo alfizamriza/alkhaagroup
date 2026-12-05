@@ -70,9 +70,10 @@ async function call(method: "GET" | "POST", path: string, body?: unknown): Promi
 }
 
 /**
- * Fetches the QR image from the URL Midtrans returned, server side (with the Basic header, in case
- * the URL needs it). Only Midtrans hosts (or the test stub outside production) are allowed, so a
- * stored URL can never make the server fetch anything else.
+ * Fetches the QR image (actions[name=generate-qr-code], image/png) from the URL Midtrans returned,
+ * server side. Sandbox check (5 Dec 2026): the URL needs no Authorization, so the server key is not
+ * sent with it. Only Midtrans hosts (or the test stub outside production) are allowed, so a stored
+ * URL can never make the server fetch anything else.
  */
 export async function fetchQrImage(url: string): Promise<{ body: ArrayBuffer; type: string }> {
   let u: URL;
@@ -87,7 +88,6 @@ export async function fetchQrImage(url: string): Promise<{ body: ArrayBuffer; ty
   let res: Response;
   try {
     res = await fetch(u, {
-      headers: { Authorization: `Basic ${Buffer.from(`${serverKey()}:`).toString("base64")}` },
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -120,7 +120,7 @@ export function newOrderId(now: Date = new Date()): string {
   return `TRJ-${p.year}${p.month}${p.day}${p.hour}${p.minute}${p.second}-${rand}`;
 }
 
-/** Midtrans times are "YYYY-MM-DD HH:mm:ss" in WIB. */
+/** Midtrans times are "YYYY-MM-DD HH:mm:ss" in WIB (QRIS charge: expiry_time = 15 minutes). */
 function parseWib(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return null;
   return new Date(`${value.replace(" ", "T")}+07:00`).toISOString();
@@ -169,7 +169,10 @@ export async function getQrisStatus(orderId: string): Promise<MidtransStatus> {
   };
 }
 
-/** Cancel a pending QRIS charge; falls back to expire when cancel is refused. */
+/**
+ * Cancel a pending QRIS charge; falls back to expire when cancel is refused.
+ * Sandbox answers: cancel ok -> status_code "200"; not cancellable -> "412"; expire ok -> "407".
+ */
 export async function cancelQris(orderId: string): Promise<void> {
   const id = encodeURIComponent(orderId);
   const res = await call("POST", `/v2/${id}/cancel`);

@@ -1,4 +1,6 @@
-// Local stand-in for the Midtrans Core API, for E2E tests only. The app reaches it through
+// Local stand-in for the Midtrans Core API, for E2E tests only. Response shapes follow the real
+// sandbox (checked 5 Dec 2026): status_code "201" pending, "200" settlement and cancel, "407" expire,
+// "412" not updatable, "404" unknown order (all with HTTP 200); expiry_time in WIB, 15 minutes. The app reaches it through
 // MIDTRANS_API_BASE_URL, which the app honours only when MIDTRANS_IS_PRODUCTION is not "true".
 // No real Midtrans key is involved: run-all.mjs gives the app a fake server key.
 //
@@ -39,8 +41,11 @@ export function startMidtransStub(port = STUB_PORT) {
         }
       });
     });
+  const CODES = { pending: "201", settlement: "200", cancel: "200", expire: "407" };
+  const wib = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 19).replace("T", " ");
   const statusBody = (o) => ({
-    status_code: o.transaction_status === "settlement" ? "200" : o.transaction_status === "pending" ? "201" : "202",
+    status_code: CODES[o.transaction_status] ?? "202",
+    expiry_time: o.expiry_time,
     order_id: o.order_id,
     transaction_id: o.transaction_id,
     transaction_status: o.transaction_status,
@@ -92,6 +97,7 @@ export function startMidtransStub(port = STUB_PORT) {
         fraud_status: "accept",
         gross_amount: `${Number(b.transaction_details?.gross_amount).toFixed(2)}`,
         acquirer: b.qris?.acquirer,
+        expiry_time: wib(Date.now() + 15 * 60_000),
       };
       orders.set(id, o);
       return send(res, 200, {
@@ -104,6 +110,7 @@ export function startMidtransStub(port = STUB_PORT) {
         transaction_status: "pending",
         fraud_status: "accept",
         acquirer: o.acquirer,
+        expiry_time: o.expiry_time,
         actions: [{ name: "generate-qr-code", method: "GET", url: `http://127.0.0.1:${port}/v2/qris/${encodeURIComponent(o.transaction_id)}/qr-code` }],
       });
     }
@@ -114,7 +121,7 @@ export function startMidtransStub(port = STUB_PORT) {
       if (m[2] === "status") return send(res, 200, statusBody(o));
       if (o.transaction_status !== "pending") return send(res, 200, { status_code: "412", status_message: "Transaction status cannot be updated." });
       o.transaction_status = m[2] === "cancel" ? "cancel" : "expire";
-      return send(res, 200, { ...statusBody(o), status_code: "200" });
+      return send(res, 200, statusBody(o));
     }
     return send(res, 404, { error: "not found" });
   });
