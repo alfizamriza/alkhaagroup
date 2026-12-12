@@ -2957,6 +2957,36 @@ revoke execute on function public.customer_winback_card(text, int) from public, 
 grant execute on function public.customer_winback_card(text, int) to authenticated;
 
 
+-- ---------------------------------------------------------------------
+-- 7d.9. Booking phone masked in activity_logs (migration 20261216_mask_booking_phone_logs.sql)
+--       Replaces the generic log_changes() trigger on bookings. (The migration also masked old log rows.)
+-- ---------------------------------------------------------------------
+create or replace function public.log_booking_changes()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_old jsonb;
+  v_new jsonb;
+begin
+  if tg_op in ('UPDATE', 'DELETE') then
+    v_old := to_jsonb(old) || jsonb_build_object('customer_phone', public.mask_phone(old.customer_phone));
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') then
+    v_new := to_jsonb(new) || jsonb_build_object('customer_phone', public.mask_phone(new.customer_phone));
+  end if;
+  insert into activity_logs (user_id, action, table_name, record_id, old_data, new_data)
+  values (auth.uid(), tg_op, tg_table_name, coalesce(v_new ->> 'id', v_old ->> 'id'), v_old, v_new);
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_log_bookings on public.bookings;
+create trigger trg_log_bookings after insert or update or delete on public.bookings
+  for each row execute function public.log_booking_changes();
+
+
 -- =====================================================================
 -- 8. STORAGE
 --    media   = privat (KTP, perjanjian, bukti bayar, nota)

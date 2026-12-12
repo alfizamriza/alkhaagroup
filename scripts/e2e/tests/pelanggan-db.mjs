@@ -188,6 +188,19 @@ try {
   const phones = logs.map((l) => l.new_data?.phone).filter(Boolean);
   check("log aktivitas: nomor HP disamarkan", phones.length > 0 && phones.every((p) => p.includes("*") && p !== "6281299990101"), JSON.stringify(phones));
 
+  // ---------- privacy: booking phone masked in activity_logs (migration 20261216) ----------
+  const cfg = must(await anonClient().rpc("booking_config"), "cfg");
+  const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date(Date.now() + 86400000));
+  const bookingId = must(await sdb.rpc("create_booking", { p_name: "UJI Log Booking", p_phone: "081299990109", p_service: svc.id, p_barber: barberId, p_date: tomorrow, p_time: cfg.open_time, p_notes: null }), "booking");
+  const bLog = (await sdb.from("activity_logs").select("new_data").eq("table_name", "bookings").eq("record_id", bookingId)).data ?? [];
+  const bPhone = bLog[0]?.new_data?.customer_phone ?? "";
+  check("log aktivitas booking baru: nomor HP disamarkan", bLog.length > 0 && bPhone.includes("*") && !bPhone.includes("81299990109"), bPhone);
+  const bookingStored = (await sdb.from("bookings").select("customer_phone").eq("id", bookingId).single()).data;
+  check("tabel bookings tetap menyimpan nomor lengkap", bookingStored?.customer_phone?.replace(/\D/g, "").endsWith("81299990109"));
+  const oldLogs = (await sdb.from("activity_logs").select("old_data, new_data").eq("table_name", "bookings").limit(1000)).data ?? [];
+  const plain = oldLogs.flatMap((l) => [l.old_data?.customer_phone, l.new_data?.customer_phone]).filter((v) => typeof v === "string" && !v.includes("*"));
+  check("semua log booking lama juga tersamarkan", plain.length === 0, `${plain.length} baris belum tersamarkan`);
+
   // ---------- Super Admin deletes (kasir cannot): reminders go with the customer ----------
   const sdel = await sdb.from("customers").delete().eq("id", k4.data.id).select("id");
   const k4trx = (await sdb.from("barber_transactions").select("customer_id, customer_name").eq("barber_id", barberId).eq("customer_name", "UJI Baru")).data;

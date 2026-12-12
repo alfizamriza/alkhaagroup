@@ -34,6 +34,6 @@ Hak akses ditegakkan di database (RLS dan fungsi yang memeriksa role), bukan han
 
 ## Keamanan
 
-- Nomor HP disimpan dalam satu format (`62xxxxxxxxxx`) dan **disamarkan di log aktivitas** (contoh `62812*****890`). Jangan menulis nomor lengkap di log server atau pesan error.
+- Nomor HP disimpan dalam satu format (`62xxxxxxxxxx`) dan **disamarkan di log aktivitas** (contoh `62812*****890`). Nomor pada booking online juga disamarkan di log; nomor lengkap hanya ada di data booking dan pelanggan. Jangan menulis nomor lengkap di log server atau pesan error.
 - File export Excel berisi nomor lengkap. Simpan di perangkat yang aman, jangan dibagikan ke grup, dan hapus bila tidak dipakai lagi.
 - Pelanggan yang meminta datanya dihapus: Super Admin membuka detail pelanggan lalu menekan "Hapus pelanggan". Riwayat pengingat ikut terhapus; transaksi lama tetap ada (dengan nama yang tercatat saat transaksi) karena dibutuhkan untuk pembukuan.

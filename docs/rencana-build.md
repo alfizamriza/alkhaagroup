@@ -121,7 +121,7 @@ Migration `20261214_customers_crm.sql`. Kebijakan data: `docs/kebijakan-data-pel
 - [x] "Ingatkan via WhatsApp": pilih template, pratinjau, buka `wa.me` (teks dirender di server dari template), dicatat ke `customer_reminders`. Jeda 14 hari dan persetujuan dikunci di database
 - [x] Kasir: kolom pelanggan dengan autocomplete nama/nomor dan "Tambah pelanggan baru" (nama, nomor, persetujuan); booking dicocokkan ke pelanggan lewat nomor. Nama saja tetap boleh seperti sebelumnya
 - [x] Pengaturan (Super Admin): Template Pesan, ambang segmen (`crm_winback_days`, `crm_loyal_visits`). Kartu dashboard "pelanggan belum balik". Export Excel `/api/pelanggan/excel` hanya Super Admin
-- [x] Nomor HP disamarkan di `activity_logs` (`log_customer_changes`)
+- [x] Nomor HP disamarkan di `activity_logs`: pelanggan (`log_customer_changes`) dan booking (`log_booking_changes`, migration `20261216`, termasuk log lama)
 - [x] Kartu dashboard "Pelanggan belum balik" (Super Admin dan kasir, tidak untuk admin kost): tab "3 minggu" (21-29 hari) dan "1 bulan+" (>= 30 hari), maks 5 baris, tombol Ingatkan memakai template ajak balik; ambang 21 hari (`crm_card_min_days`) diatur di Pengaturan → Pelanggan. Fungsi `customer_winback_card` (migration `20261215`)
 - [x] Uji: `scripts/e2e/tests/pelanggan-db.mjs` (database), `pelanggan.mjs` (browser), `dashboard-pelanggan.mjs` (kartu dashboard)
 
@@ -172,7 +172,7 @@ Migration `20261214_customers_crm.sql`. Kebijakan data: `docs/kebijakan-data-pel
 ## Pengembangan lanjutan (setelah rilis)
 
 - Pengingat WhatsApp otomatis (saat ini klik-untuk-chat manual, sengaja tanpa kirim massal)
-- Samarkan nomor HP di log aktivitas tabel `bookings` (saat ini `log_changes()` menyimpan `customer_phone` booking utuh; nomor pelanggan CRM sudah disamarkan)
+- Samarkan nomor HP di log aktivitas `tenants` dan `barbers` (masih utuh lewat `log_changes()`; nomor pelanggan CRM dan booking sudah disamarkan)
 - Deposit kost: pencatatan pengembalian
 - Pengurangan stok otomatis per layanan
 - Export laporan untuk kasir (rekap harian barber) dan admin kost (laporan kost). Saat ini `/laporan` dan semua endpoint export hanya untuk Super Admin; kasir dan admin kost melihat ringkasannya di dashboard masing-masing
