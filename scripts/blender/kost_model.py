@@ -1,4 +1,4 @@
-# Alkhaa kost: building + one room (original and luxury concept), built from the photos in public/photos.
+# Alkhaa kost: building + one room (luxury concept with the real room shape), built from the photos in public/photos.
 # Run inside Blender (Text editor or MCP):  exec(open(r"d:\alkhaa-group\scripts\blender\kost_model.py").read())
 # Then call export_all() to write public/models/*.glb.
 #
@@ -6,7 +6,7 @@
 # Room-local origin: inner front-left floor corner seen from the door side. Front wall at y 0..T (outside y > 0),
 # room interior y -D..0, x 0..W. Coordinates in this file are written as seen from outside looking in with
 # x growing to the right; MB(mirror=True) flips them (x -> W - x) so the result matches the photos (bed on the
-# right when entering, wardrobe at the back left). Both room variants share the exact same shell (walls, door, windows, bathroom box).
+# right when entering, wardrobe at the back left). The shell (walls, door, windows, bathroom box) follows the real room.
 import math
 import bpy
 
@@ -433,7 +433,7 @@ def build_building():
         mb.done()
 
 
-# ---------------------------------------------------------------- room shell (identical in both variants)
+# ---------------------------------------------------------------- room shell (same as the real room)
 def build_shell(coll, F, M):
     """F: finish materials {floor, wall, ceiling, bath_floor, bath_wall}."""
     sh = MB(coll.name + "_cangkang", coll, mirror=True)
@@ -488,60 +488,6 @@ def floor_lines(mb, x0, x1, y0, y1, z, step_x, step_y, m, w=0.004):
         while y < y1 - 1e-3:
             mb.box((x0, y - w / 2, z), (x1, y + w / 2, z + 0.0015), m)
             y += step_y
-
-
-# ---------------------------------------------------------------- variant: original (as in the photos)
-def build_asli():
-    coll = collection("Kamar_asli")
-    M = common_mats()
-    F = {
-        "floor": mat("Granit krem", "#d9d2c5", 0.12),
-        "wall": mat("Dinding putih", "#f4f4f2", 0.9),
-        "ceiling": mat("Plafon PVC", "#f7f7f7", 0.5),
-        "bath_floor": mat("Keramik KM coklat", "#c79a6a", 0.35),
-        "bath_wall": mat("Keramik KM krem", "#e5d9c4", 0.3),
-        "bath_frame": mat("Kusen kayu", "#8a6a4c", 0.6),
-    }
-    build_shell(coll, F, M)
-    fx = MB("Kamar_asli_perabot", coll, mirror=True)
-    grout = mat("Nat keramik", "#c4bcae", 0.6)
-    floor_lines(fx, 0, W, -D, 0, 0, 0.6, 0.6, grout)
-    floor_lines(fx, 0, W, -D, 0, H - 0.0015, 0, 0.2, mat("Garis PVC", "#dcdcdc", 0.6))
-    # ceiling light (round panel)
-    fx.cyl((1.6, -2.4), 0.14, H - 0.025, H, mat("Lampu putih", "#ffffff", 0.3, emit="#ffffff", strength=8.0))
-    # single bed, black headboard, against the bathroom box
-    base = mat("Divan abu", "#3b3b3e", 0.85)
-    fx.box((2.58, -3.35, 0.06), (3.55, -1.4, 0.36), base)
-    for x, y in ((2.62, -1.46), (3.47, -1.46), (2.62, -3.3), (3.47, -3.3)):
-        fx.cyl((x, y), 0.025, 0, 0.06, mat("Kaki hitam", "#111111", 0.4), n=10)
-    fx.box((2.52, -3.4, 0.06), (3.6, -3.3, 1.15), mat("Headboard hitam", "#1d1d1f", 0.35))
-    fx.done()
-    soft("Kasur", coll, (2.6, -3.3, 0.36), (3.53, -1.42, 0.6), mat("Kasur", "#ebe6dc", 0.75), 0.04)
-    soft("Bantal 1", coll, (2.7, -3.27, 0.6), (3.43, -2.98, 0.72), mat("Bantal putih", "#f6f6f6", 0.8), 0.05)
-    soft("Bantal 2", coll, (2.72, -3.12, 0.66), (3.41, -2.85, 0.77), mat("Bantal putih", "#f6f6f6", 0.8), 0.05)
-    # wardrobe: brown left, white right with a mirror strip
-    wd = MB("Lemari", coll, mirror=True)
-    wood = mat("Kayu coklat", "#6e4b33", 0.6)
-    white = mat("Putih lemari", "#f1f1ee", 0.35)
-    wd.box((0.1, -5.0, 0), (0.92, -4.45, 1.88), wood)
-    wd.box((0.1, -5.0, 0), (0.92, -4.45, 0.06), mat("Kaki hitam", "#111111", 0.4))
-    wd.box((0.52, -4.452, 0.08), (0.9, -4.44, 1.84), white)
-    wd.box((0.6, -4.442, 1.0), (0.82, -4.436, 1.72), mat("Cermin", "#cfd6da", 0.03, 1.0))
-    for z in (0.5, 0.95, 1.4):
-        wd.box((0.12, -4.452, z), (0.5, -4.444, z + 0.012), mat("Garis lemari", "#a88b6f", 0.4))
-    wd.box((0.47, -4.44, 0.9), (0.49, -4.41, 1.1), M["chrome"])
-    wd.box((0.54, -4.44, 0.9), (0.56, -4.41, 1.1), M["chrome"])
-    wd.done()
-    # bathroom: toilet against the inner front wall, bak mandi in the back corner
-    km = MB("KM_asli", coll, mirror=True)
-    porc = mat("Keramik putih", "#f5f5f2", 0.15)
-    km.cyl((3.25, -3.85), 0.2, 0.06, 0.42, porc, r2=0.18)
-    km.box((3.07, -3.55, 0.42), (3.43, -3.5 - 0.0, 0.8), porc)
-    km.box((2.92, -5.0 + 0.012, 0.06), (3.6 - 0.012, -4.35, 0.78), mat("Bak fiber", "#ede4cf", 0.3))
-    km.box((2.97, -4.95, 0.62), (3.55, -4.4, 0.781), mat("Air", "#9fc3cc", 0.05, alpha=0.7))
-    km.cyl((2.95, -4.1), 0.07, 0.06, 0.07, mat("Saringan", "#9a9a9a", 0.3, 1.0), n=12)
-    km.cyl((2.85, -4.2), 0.12, H - 0.025, H, mat("Lampu putih", "#ffffff", 0.3, emit="#ffffff", strength=8.0))
-    km.done()
 
 
 # ---------------------------------------------------------------- variant: luxury concept (same shell)
@@ -690,7 +636,6 @@ def build_all():
     reset()
     MATS.clear()
     build_building()
-    build_asli()
     build_mewah()
 
 
@@ -704,7 +649,7 @@ def export_all():
     import os
 
     os.makedirs(OUT, exist_ok=True)
-    for coll_name, file in (("Gedung", "kost-gedung.glb"), ("Kamar_asli", "kamar-asli.glb"), ("Kamar_mewah", "kamar-mewah.glb")):
+    for coll_name, file in (("Gedung", "kost-gedung.glb"), ("Kamar_mewah", "kamar-mewah.glb")):
         show_only(coll_name)
         bpy.ops.object.select_all(action="DESELECT")
         for ob in bpy.data.collections[coll_name].objects:
