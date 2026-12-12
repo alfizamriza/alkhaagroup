@@ -14,6 +14,8 @@ import { saveTransaction } from "./actions";
 import { createQrisCharge, finalizeQrisTransaction } from "./qris-actions";
 import { QrisPanel, type QrisOrder } from "./qris-panel";
 import { PhotoCapture, releaseCapture, type CaptureState } from "@/components/ui/photo-capture";
+import type { CustomerPick } from "../pelanggan/actions";
+import { CustomerPicker } from "./customer-picker";
 
 export type KasirCatalog = {
   barbers: { id: string; name: string; photoPath: string | null }[];
@@ -37,6 +39,10 @@ export type OpenQris = { orderId: string; amount: number; expiry: string | null;
 export type FromBooking = {
   id: string;
   customerName: string;
+  /** Normalized booking number (62…), or null when it is not a valid WhatsApp number. */
+  customerPhone: string | null;
+  /** Saved customer with the booking's number, if any. */
+  customer: CustomerPick | null;
   label: string;
   barberId: string | null;
   serviceId: string | null;
@@ -71,7 +77,8 @@ export function KasirView({
     bookedService ? [{ serviceId: bookedService.id, qty: 1, priceDigits: String(bookedService.price) }] : [],
   );
   const [paymentId, setPaymentId] = useState<string | null>(null);
-  const [customer, setCustomer] = useState(fromBooking?.customerName ?? "");
+  const [customer, setCustomer] = useState(fromBooking?.customer ? "" : (fromBooking?.customerName ?? ""));
+  const [customerPick, setCustomerPick] = useState<CustomerPick | null>(fromBooking?.customer ?? null);
   const [proof, setProof] = useState<CaptureState>({ status: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ total: number; barber: string; fromBooking: boolean; qris?: boolean } | null>(null);
@@ -146,6 +153,7 @@ export function KasirView({
       setCart([]);
       setPaymentId(null);
       setCustomer("");
+      setCustomerPick(null);
       setProof((p) => {
         releaseCapture(p);
         return { status: "idle" };
@@ -161,7 +169,8 @@ export function KasirView({
     startTransition(async () => {
       const res = await createQrisCharge({
         barberId,
-        customerName: customer.trim() || undefined,
+        customerName: customerPick ? undefined : customer.trim() || undefined,
+        customerId: customerPick?.id,
         bookingId: booking?.id,
         items: itemsPayload(),
       });
@@ -187,7 +196,8 @@ export function KasirView({
       const res = await saveTransaction({
         barberId,
         paymentMethodId: paymentId,
-        customerName: customer.trim() || undefined,
+        customerName: customerPick ? undefined : customer.trim() || undefined,
+        customerId: customerPick?.id,
         proofPath: needsProof || proof.status === "ready" ? proof.path : undefined,
         bookingId: booking?.id,
         items: itemsPayload(),
@@ -468,16 +478,20 @@ export function KasirView({
           )}
         </fieldset>
 
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-semibold">Nama pelanggan (opsional)</span>
-          <input
-            value={customer}
-            onChange={(e) => setCustomer(e.target.value)}
-            maxLength={80}
-            autoComplete="off"
-            className="min-h-11 rounded-input bg-white px-4 text-ink outline-none focus:ring-2 focus:ring-accent"
-          />
-        </label>
+        <CustomerPicker
+          value={customerPick}
+          name={customer}
+          onPick={(c) => {
+            touch();
+            setCustomerPick(c);
+            if (c) setCustomer("");
+          }}
+          onName={(v) => {
+            touch();
+            setCustomer(v);
+          }}
+          suggestion={booking && !customerPick ? { name: booking.customerName, phone: booking.customerPhone } : null}
+        />
 
         {error && (
           <p role="alert" className="rounded-input bg-white px-3 py-2 text-sm font-medium text-danger">

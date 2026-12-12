@@ -85,6 +85,9 @@ export async function cleanup({ settings } = {}) {
   await step("bagi hasil kategori UJI", s.from("barber_category_commissions").delete().in("barber_id", orNone(barberIds)).select("barber_id"));
   for (const id of barberIds) await removeFolder(s, "gallery", `barber/barbers/${id}`);
   await step("tukang cukur UJI", s.from("barbers").delete().in("id", orNone(barberIds)).select("id"));
+  // CRM (migration 20261214): reminders go with the customer (on delete cascade).
+  await step("pelanggan UJI (+pengingat)", s.from("customers").delete().like("name", "UJI %").select("id"));
+  await step("template pesan UJI", s.from("message_templates").delete().like("name", "UJI %").select("id"));
   await step("layanan UJI", s.from("services").delete().like("name", "UJI %").select("id"));
   await step("kategori layanan UJI", s.from("service_categories").delete().like("name", "UJI %").select("id"));
   await step("item stok UJI (+pergerakan)", s.from("stock_items").delete().like("name", "UJI %").select("id"));

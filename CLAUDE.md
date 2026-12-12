@@ -40,6 +40,10 @@ Hak akses ditegakkan di database lewat RLS. UI hanya menyembunyikan menu; jangan
 9. **Storage:** bucket `media` privat (KTP, perjanjian, bukti bayar, nota) — akses lewat signed URL. Bucket `gallery` publik (foto kost, kamar, barber). Simpan **path** file di database, bukan URL.
 10. **Perubahan skema** harus ikut memperbarui `supabase/schema.sql` (atau dibuat sebagai migration terpisah bila sudah ada data produksi). Setelah skema berubah, regenerasi tipe.
 
+## Catatan modul
+
+- **Pelanggan barber (CRM):** nomor HP dinormalkan dan persetujuan/opt-out diatur trigger `prepare_customer`; jeda 14 hari dan persetujuan pengingat dikunci `guard_customer_reminder`. Statistik dan riwayat untuk kasir lewat `customer_list` / `customer_visits` / `customer_segment_counts` (RLS transaksi kasir tetap hari ini saja). Jangan mencetak nomor HP penuh ke log. Kebijakan: `docs/kebijakan-data-pelanggan.md`
+
 ## Konvensi
 
 - Bahasa antarmuka: **Indonesia**. Kode, nama variabel, dan komentar kode: Inggris.

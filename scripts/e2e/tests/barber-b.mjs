@@ -103,7 +103,7 @@ await Promise.all([ks.waitForURL(/\/barber\/kasir\?booking=/), bcard(ks, "A").ge
 await ks.waitForLoadState("networkidle");
 check("A→kasir: banner Dari booking", (await ks.getByRole("status").filter({ hasText: "Dari booking" }).count()) === 1);
 check("A→kasir: tukang cukur terisi", (await ks.getByRole("radio", { name: "UJI Barber" }).getAttribute("aria-checked")) === "true");
-check("A→kasir: layanan TRJ Cut di keranjang, nama pelanggan terisi", (await cart.textContent()).includes("TRJ Cut") && (await cart.getByLabel("Nama pelanggan (opsional)").inputValue()) === "UJI Booking A");
+check("A→kasir: layanan TRJ Cut di keranjang, nama pelanggan terisi", (await cart.textContent()).includes("TRJ Cut") && (await cart.getByLabel("Pelanggan (opsional)").inputValue()) === "UJI Booking A");
 await cart.getByRole("button", { name: "Tunai", exact: true }).click();
 let msg = await saveTrx();
 let A = await bk("A");

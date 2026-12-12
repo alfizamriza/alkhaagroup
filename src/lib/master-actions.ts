@@ -4,7 +4,7 @@ import { fields, type ActionState } from "@/lib/action-state";
 import { requireRole } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
-type ActiveTable = "payment_methods" | "expense_categories" | "room_types" | "rooms";
+type ActiveTable = "payment_methods" | "expense_categories" | "room_types" | "rooms" | "message_templates";
 
 /** Shared activate/deactivate for tables with is_active. Super Admin only; RLS enforces it too. */
 export async function setActiveRow(

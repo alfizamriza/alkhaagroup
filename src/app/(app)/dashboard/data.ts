@@ -125,3 +125,50 @@ export async function loadBarberToday(): Promise<{ income: number; count: number
   const barber = (totals.data ?? []).find((r) => r.business === "barber");
   return { income: n(barber?.pemasukan), count: count.count ?? 0 };
 }
+
+export type CustomerWinback = { belumBalik: number; days: number; total: number };
+
+/** CRM card (Super Admin and kasir): customers who agreed to be contacted and have not come back. */
+export async function loadCustomerWinback(): Promise<CustomerWinback> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("customer_segment_counts", {});
+  if (error) throw new Error("Gagal memuat ringkasan pelanggan.");
+  const c = data as { belum_balik?: number; days?: number; semua?: number } | null;
+  return { belumBalik: n(c?.belum_balik), days: n(c?.days) || 30, total: n(c?.semua) };
+}
+
+export type WinbackTabKey = "3_minggu" | "1_bulan";
+export type WinbackRow = { id: string; name: string; days: number; lastService: string | null; lastReminderAt: string | null };
+export type WinbackTab = { rows: WinbackRow[]; total: number };
+export type WinbackCard = { tabs: Record<WinbackTabKey, WinbackTab>; minDays: number; monthDays: number; templateId: string | null };
+
+/**
+ * "Pelanggan belum balik" card (Super Admin and kasir; customer_winback_card() refuses admin kost).
+ * Two calls with LIMIT 5 each, the winback template and the thresholds: no per-customer queries.
+ */
+export async function loadWinbackCard(): Promise<WinbackCard> {
+  const supabase = await createClient();
+  const [a, b, tpl, settings] = await Promise.all([
+    supabase.rpc("customer_winback_card", { p_tab: "3_minggu", p_limit: 5 }),
+    supabase.rpc("customer_winback_card", { p_tab: "1_bulan", p_limit: 5 }),
+    supabase.from("message_templates").select("id").eq("kind", "winback").eq("is_active", true).order("name").limit(1).maybeSingle(),
+    supabase.from("app_settings").select("key, value").in("key", ["crm_card_min_days", "crm_winback_days"]),
+  ]);
+  if (a.error || b.error || tpl.error || settings.error) throw new Error("Gagal memuat pelanggan belum balik.");
+  const setting = (k: string, d: number) => n(settings.data?.find((r) => r.key === k)?.value) || d;
+  const monthDays = setting("crm_winback_days", 30);
+  const tab = (data: typeof a.data): WinbackTab => {
+    const rows = data ?? [];
+    return {
+      rows: rows.map((r) => ({ id: r.id, name: r.name, days: r.days_since_last_visit, lastService: r.last_service, lastReminderAt: r.last_reminder_at })),
+      total: n(rows[0]?.total_count),
+    };
+  };
+  return {
+    tabs: { "3_minggu": tab(a.data), "1_bulan": tab(b.data) },
+    // Same clamp as the SQL function: the 3-week tab always ends the day before the 1-month tab.
+    minDays: Math.min(setting("crm_card_min_days", 21), monthDays - 1),
+    monthDays,
+    templateId: tpl.data?.id ?? null,
+  };
+}

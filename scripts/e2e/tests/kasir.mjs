@@ -89,7 +89,7 @@ await cart.getByLabel("Harga Hair Coloring").fill("175000");
 check("kasir: harga layanan tidak fleksibel tidak punya input", (await cart.getByLabel("Harga TRJ Cut").count()) === 0);
 check("kasir: pratinjau total 325.000", (await cart.textContent()).includes("Rp 325.000"));
 await cart.getByRole("button", { name: "Tunai", exact: true }).click();
-await cart.getByLabel("Nama pelanggan (opsional)").fill("UJI Pelanggan");
+await cart.getByLabel("Pelanggan (opsional)").fill("UJI Pelanggan");
 let msg = await saveTrx();
 let t = await lastTrx(B.persen);
 check("T1 persen: tersimpan, total dari DB tampil", msg.includes("tersimpan") && msg.includes("Rp 325.000"), msg);

@@ -128,6 +128,7 @@ export type Database = {
           booking_id: string | null
           created_at: string
           created_by: string
+          customer_id: string | null
           customer_name: string | null
           id: string
           notes: string | null
@@ -142,6 +143,7 @@ export type Database = {
           booking_id?: string | null
           created_at?: string
           created_by?: string
+          customer_id?: string | null
           customer_name?: string | null
           id?: string
           notes?: string | null
@@ -155,6 +157,7 @@ export type Database = {
           booking_id?: string | null
           created_at?: string
           created_by?: string
+          customer_id?: string | null
           customer_name?: string | null
           id?: string
           notes?: string | null
@@ -198,6 +201,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "barber_transactions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "barber_transactions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_stats"
+            referencedColumns: ["customer_id"]
           },
           {
             foreignKeyName: "barber_transactions_payment_method_id_fkey"
@@ -424,6 +441,117 @@ export type Database = {
           },
         ]
       }
+      customer_reminders: {
+        Row: {
+          channel: string
+          customer_id: string
+          id: string
+          message_text: string
+          sent_at: string
+          sent_by: string
+          template_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          customer_id: string
+          id?: string
+          message_text: string
+          sent_at?: string
+          sent_by?: string
+          template_id?: string | null
+        }
+        Update: {
+          channel?: string
+          customer_id?: string
+          id?: string
+          message_text?: string
+          sent_at?: string
+          sent_by?: string
+          template_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_reminders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_reminders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_stats"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "customer_reminders_sent_by_fkey"
+            columns: ["sent_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_reminders_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "message_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          birth_date: string | null
+          consent_at: string | null
+          created_at: string
+          created_by: string
+          id: string
+          marketing_consent: boolean
+          name: string
+          notes: string | null
+          opt_out_at: string | null
+          phone: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date?: string | null
+          consent_at?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          marketing_consent?: boolean
+          name: string
+          notes?: string | null
+          opt_out_at?: string | null
+          phone: string
+          updated_at?: string
+        }
+        Update: {
+          birth_date?: string | null
+          consent_at?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          marketing_consent?: boolean
+          name?: string
+          notes?: string | null
+          opt_out_at?: string | null
+          phone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_categories: {
         Row: {
           business: Database["public"]["Enums"]["business_type"]
@@ -559,6 +687,37 @@ export type Database = {
           },
         ]
       }
+      message_templates: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          is_active: boolean
+          kind: string
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       midtrans_payments: {
         Row: {
           amount: number
@@ -566,6 +725,7 @@ export type Database = {
           booking_id: string | null
           created_at: string
           created_by: string
+          customer_id: string | null
           customer_name: string | null
           expiry_time: string | null
           finalized_at: string | null
@@ -588,6 +748,7 @@ export type Database = {
           booking_id?: string | null
           created_at?: string
           created_by?: string
+          customer_id?: string | null
           customer_name?: string | null
           expiry_time?: string | null
           finalized_at?: string | null
@@ -609,6 +770,7 @@ export type Database = {
           booking_id?: string | null
           created_at?: string
           created_by?: string
+          customer_id?: string | null
           customer_name?: string | null
           expiry_time?: string | null
           finalized_at?: string | null
@@ -659,6 +821,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "midtrans_payments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_stats"
+            referencedColumns: ["customer_id"]
           },
           {
             foreignKeyName: "midtrans_payments_payment_method_id_fkey"
@@ -1422,6 +1598,19 @@ export type Database = {
           },
         ]
       }
+      v_customer_stats: {
+        Row: {
+          customer_id: string | null
+          days_since_last_visit: number | null
+          favorite_service: string | null
+          last_barber: string | null
+          last_visit_at: string | null
+          total_spent: number | null
+          visit_count: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_low_stock: {
         Row: {
           id: string | null
@@ -1580,6 +1769,7 @@ export type Database = {
         Args: {
           p_barber_id: string
           p_booking_id?: string
+          p_customer_id?: string
           p_customer_name: string
           p_items: Json
           p_midtrans_order_id?: string
@@ -1601,6 +1791,60 @@ export type Database = {
         }
         Returns: string
       }
+      crm_setting: {
+        Args: { p_default: number; p_key: string }
+        Returns: number
+      }
+      customer_list: {
+        Args: {
+          p_days?: number
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_segment?: string
+        }
+        Returns: {
+          birth_date: string
+          days_since_last_visit: number
+          favorite_service: string
+          id: string
+          last_barber: string
+          last_reminder_at: string
+          last_visit_at: string
+          marketing_consent: boolean
+          name: string
+          opt_out_at: string
+          phone: string
+          total_count: number
+          total_spent: number
+          visit_count: number
+        }[]
+      }
+      customer_segment_counts: { Args: { p_days?: number }; Returns: Json }
+      customer_visits: {
+        Args: { p_customer_id: string; p_limit?: number }
+        Returns: {
+          barber: string
+          payment_method: string
+          services: string
+          total: number
+          transaction_id: string
+          trx_at: string
+        }[]
+      }
+      customer_winback_card: {
+        Args: { p_limit?: number; p_tab: string }
+        Returns: {
+          days_since_last_visit: number
+          id: string
+          last_reminder_at: string
+          last_service: string
+          max_days: number
+          min_days: number
+          name: string
+          total_count: number
+        }[]
+      }
       generate_rent_invoices: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -1609,6 +1853,7 @@ export type Database = {
         Args: { p_booking_id: string; p_transaction_id: string }
         Returns: undefined
       }
+      mask_phone: { Args: { p: string }; Returns: string }
       midtrans_apply_status: {
         Args: {
           p_fraud_status: string
@@ -1624,6 +1869,7 @@ export type Database = {
         Args: { p_order_id: string; p_transaction_id: string }
         Returns: undefined
       }
+      normalize_phone: { Args: { p: string }; Returns: string }
       report_barbers: {
         Args: { p_from: string; p_to: string }
         Returns: {

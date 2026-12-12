@@ -29,6 +29,9 @@ Bila tidak ada aplikasi yang menjawab di `E2E_BASE_URL` (localhost), runner menj
 | `tests/booking.mjs` | Tahap 6: halaman `/booking` tanpa login, Turnstile, validasi, jam direbut, kapasitas per jam, batas per IP, anon tidak bisa `create_booking` atau membaca `bookings`, booking muncul di daftar kasir |
 | `tests/midtrans.mjs` | QRIS Midtrans terhadap stub: signature webhook, duplikat, nominal tidak cocok, settlement tidak turun, finalize sekali (juga paralel), order orang lain ditolak, RLS `midtrans_payments`, guard `rent_payments`, hitung mundur, booking tetap tertaut setelah QR dibuka ulang, batas 3 pending, batal, kedaluwarsa, Midtrans mati |
 | `tests/tampilan.mjs` | Tahap 7: file PWA tanpa login, manifest, service worker, bisa dipasang (Chrome), halaman dan banner offline, cache tanpa data; audit semua halaman per role di 390/768/1280 px (geser horizontal, target sentuh 44 px, kata Inggris). Tidak membuat data |
+| `tests/pelanggan-db.mjs` | CRM di tingkat database: normalisasi nomor (08xx/+62/62), unik, persetujuan dan opt-out, RLS (kasir tanpa hapus, admin kost dan anon ditolak), segmen dan hari terakhir, jeda 14 hari, transaksi lama tanpa `customer_id`, nomor disamarkan di log |
+| `tests/pelanggan.mjs` | CRM di browser: kasir tambah/pilih pelanggan (tunai dan QRIS stub), nama saja tetap jalan, daftar dan detail, pengingat `wa.me` (dicegat, tidak keluar), jeda 14 hari, opt-out, template dan ambang Super Admin, export, kartu dashboard, admin kost ditolak |
+| `tests/dashboard-pelanggan.mjs` | Kartu dashboard "Pelanggan belum balik": rentang 21-29 dan >= 30 hari, opt-out/tanpa izin/tanpa kunjungan dikecualikan, jeda 14 hari tampil nonaktif, satu klik Ingatkan = satu pengingat, admin kost tanpa kartu dan ditolak fungsi |
 | `midtrans-stub.mjs` | Pengganti lokal Midtrans Core API (port 3126) untuk `tests/midtrans.mjs`; tidak memakai kunci asli |
 
 Screenshot dan unduhan disimpan di `scripts/e2e/.out/` (diabaikan git).
@@ -98,6 +101,8 @@ Perilaku aplikasi dan RLS selalu diuji dengan publishable key dan login akun bia
 9. `20261211_booking_public.sql`
 10. `20261212_midtrans_qris.sql`
 11. `20261213_midtrans_booking_guard.sql`
+12. `20261214_customers_crm.sql`
+13. `20261215_customer_winback_card.sql`
 
 Migration baru ditambahkan dengan awalan tanggal agar urutan nama sama dengan urutan jalan. Setelah skema berubah, regenerasi tipe (`src/types/database.ts`).
 

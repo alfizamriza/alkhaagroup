@@ -15,14 +15,17 @@ import { loadContractReminders } from "../kost/invoice-data";
 import {
   loadBarberToday,
   loadBookingsToday,
+  loadCustomerWinback,
   loadLowStock,
   loadMonthlySummary,
   loadRoomCounts,
   loadUnpaid,
+  loadWinbackCard,
   moneyOf,
   type MonthMoney,
 } from "./data";
 import { MonthlyChart } from "./monthly-chart";
+import { WinbackCard } from "./winback-card";
 import { BookingsTodayCard, ContractsCard, LowStockList, MoreLink, RoomsCard, UnpaidList } from "./parts";
 
 export const metadata: Metadata = { title: "Dashboard · Alkhaa Group" };
@@ -65,7 +68,7 @@ function BusinessCard({ name, money, highlighted, note }: { name: string; money:
 }
 
 async function OwnerDashboard() {
-  const [summary, rooms, unpaid, lowStock, bookings, contracts, today] = await Promise.all([
+  const [summary, rooms, unpaid, lowStock, bookings, contracts, today, winback, winbackCard] = await Promise.all([
     loadMonthlySummary(6),
     loadRoomCounts(),
     loadUnpaid(5),
@@ -73,6 +76,8 @@ async function OwnerDashboard() {
     loadBookingsToday(),
     loadContractReminders(),
     loadBarberToday(),
+    loadCustomerWinback(),
+    loadWinbackCard(),
   ]);
   const month = summary.months[summary.months.length - 1];
   const barber = moneyOf(summary, "barber", month);
@@ -118,6 +123,7 @@ async function OwnerDashboard() {
             <RoomsCard rooms={rooms} href="/kost" />
           </div>
 
+          <WinbackCard data={winbackCard} />
           <BookingsTodayCard bookings={bookings} />
           <ContractsCard contracts={contracts} />
         </div>
@@ -128,6 +134,17 @@ async function OwnerDashboard() {
             <div className="grid grid-cols-2 gap-3">
               <PanelStat label="Pemasukan barber" value={formatRupiahShort(today.income)} highlighted />
               <PanelStat label="Transaksi" value={String(today.count)} />
+            </div>
+          </div>
+          <div>
+            <SectionTitle inverted action={<MoreLink href="/barber/pelanggan?segmen=belum_balik" inverted>Pelanggan</MoreLink>}>
+              Pelanggan barber
+            </SectionTitle>
+            <div className="rounded-[18px] border border-white/10 bg-white/5 p-4">
+              <p className="text-3xl font-light leading-none tracking-tight tabular-nums text-accent">{winback.belumBalik}</p>
+              <p className="mt-2 text-sm text-white/70">
+                pelanggan belum balik &gt; {winback.days} hari, dari {winback.total} pelanggan tersimpan
+              </p>
             </div>
           </div>
           <div>
@@ -150,7 +167,7 @@ async function OwnerDashboard() {
 
 async function KasirDashboard() {
   const today = todayJakarta();
-  const [rows, bookings] = await Promise.all([loadDayTransactions(today, false), loadBookingsToday()]);
+  const [rows, bookings, winbackCard] = await Promise.all([loadDayTransactions(today, false), loadBookingsToday(), loadWinbackCard()]);
   // Today's rows only (RLS limits the kasir to today); no commission is selected.
   const recap = recapOf(rows, false);
   const methods = new Map<string, { count: number; total: number }>();
@@ -198,6 +215,7 @@ async function KasirDashboard() {
           )}
         </Card>
       </div>
+      <WinbackCard data={winbackCard} />
       <BookingsTodayCard bookings={bookings} />
     </div>
   );

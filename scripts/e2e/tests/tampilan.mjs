@@ -66,17 +66,18 @@ try {
 // ---------- layout audit per role and width ----------
 const s = admin(); // read-only here: ids for the detail pages
 const firstId = async (t) => (await s.from(t).select("id").limit(1).maybeSingle()).data?.id;
-const [roomId, tenantId, barberId] = [await firstId("rooms"), await firstId("tenants"), await firstId("barbers")];
+const [roomId, tenantId, barberId, customerId] = [await firstId("rooms"), await firstId("tenants"), await firstId("barbers"), await firstId("customers")];
 const PAGES = {
   sa: [
-    "/dashboard", "/barber/kasir", "/barber/transaksi", "/barber/booking", "/barber/pengeluaran", "/barber/galeri", "/kost",
+    "/dashboard", "/barber/kasir", "/barber/transaksi", "/barber/booking", "/barber/pengeluaran", "/barber/galeri", "/barber/pelanggan",
+    customerId && `/barber/pelanggan/${customerId}`, "/kost",
     roomId && `/kost/kamar/${roomId}`, tenantId && `/kost/penghuni/${tenantId}`, "/kost/tagihan", "/kost/pengeluaran", "/kost/galeri", "/laporan",
     "/pengaturan", "/pengaturan/akun", "/pengaturan/booking", "/pengaturan/fasilitas", "/pengaturan/kamar", roomId && `/pengaturan/kamar/${roomId}`,
     "/pengaturan/kategori-layanan", "/pengaturan/kategori-pengeluaran", "/pengaturan/layanan", "/pengaturan/log-aktivitas",
-    "/pengaturan/metode-pembayaran", "/pengaturan/stok", "/pengaturan/tagihan-kost", "/pengaturan/tipe-kamar", "/pengaturan/tukang-cukur",
+    "/pengaturan/metode-pembayaran", "/pengaturan/pelanggan", "/pengaturan/template-pesan", "/pengaturan/stok", "/pengaturan/tagihan-kost", "/pengaturan/tipe-kamar", "/pengaturan/tukang-cukur",
     barberId && `/pengaturan/tukang-cukur/${barberId}`, "/halaman-tidak-ada",
   ].filter(Boolean),
-  kasir: ["/dashboard", "/barber/kasir", "/barber/booking", "/barber/pengeluaran", "/barber/galeri"],
+  kasir: ["/dashboard", "/barber/kasir", "/barber/booking", "/barber/pengeluaran", "/barber/galeri", "/barber/pelanggan"],
   kost: ["/dashboard", "/kost", "/kost/tagihan", "/kost/pengeluaran", "/kost/galeri"],
   anon: ["/login", "/booking", "/kamar", "/offline.html"],
 };

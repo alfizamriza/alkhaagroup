@@ -170,7 +170,9 @@ check("booking: simpan 09:00–21:00, 20 menit, 30 hari (JSON string)", st.open_
 const cfg = (await anonClient().rpc("booking_config")).data;
 check("booking: RPC booking_config publik membaca nilai baru", cfg?.open_time === "09:00" && cfg?.slot_minutes === 20, JSON.stringify(cfg));
 await go(sa, "/pengaturan/booking");
-await saveBooking("10:00", "22:00", "30", "14");
+// Back to the values read before the test (the owner may have changed them in the app).
+const orig = Object.fromEntries(backup.map((r) => [r.key, String(r.value)]));
+await saveBooking(orig.open_time ?? "10:00", orig.close_time ?? "22:00", orig.slot_minutes ?? "30", orig.booking_max_days_ahead ?? "14");
 const st2 = (await sdb.from("app_settings").select("key, value").order("key")).data;
 check("booking: dikembalikan seperti semula", JSON.stringify(st2) === JSON.stringify(backup), JSON.stringify(st2));
 

@@ -1,4 +1,4 @@
-import { ArrowRight, BedDouble, CalendarClock, CreditCard, FileClock, FolderTree, History, Layers, Package, Receipt, Scissors, Sofa, UserRound, Users } from "lucide-react";
+import { ArrowRight, BedDouble, CalendarClock, CreditCard, FileClock, FolderTree, History, Layers, MessageCircle, Package, Receipt, Scissors, Sofa, UserRound, Users, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionTitle } from "@/components/ui/card";
@@ -34,6 +34,8 @@ const GROUPS = [
       { href: "/pengaturan/tukang-cukur", label: "Tukang Cukur", desc: "Data, foto, bagi hasil", icon: UserRound },
       { href: "/pengaturan/stok", label: "Stok Bahan", desc: "Masuk, keluar, koreksi, stok menipis", icon: Package },
       { href: "/pengaturan/booking", label: "Pengaturan Booking", desc: "Jam buka, slot, batas hari", icon: CalendarClock },
+      { href: "/pengaturan/pelanggan", label: "Pelanggan", desc: "Ambang belum balik dan pelanggan setia", icon: UsersRound },
+      { href: "/pengaturan/template-pesan", label: "Template Pesan", desc: "Pesan pengingat WhatsApp", icon: MessageCircle },
     ],
   },
 ];

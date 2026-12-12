@@ -108,6 +108,23 @@ Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti te
 6. Deploy ulang, lalu uji satu transaksi kecil sungguhan: QR tampil, bayar, transaksi tersimpan, status di dashboard Midtrans `settlement`.
 7. Pantau log Vercel beberapa hari: pesan `midtrans notification: ...` hanya memuat order_id.
 
+## Tambahan — CRM pelanggan barbershop + pengingat WhatsApp
+
+Migration `20261214_customers_crm.sql`. Kebijakan data: `docs/kebijakan-data-pelanggan.md`.
+
+- [x] Tabel `customers` (nomor dinormalkan `62…` oleh trigger, unik; persetujuan dan opt-out diatur trigger), `message_templates`, `customer_reminders`; `barber_transactions.customer_id` dan `midtrans_payments.customer_id` (nullable)
+- [x] `create_barber_transaction` mendapat `p_customer_id` opsional (security invoker; komisi, harga, total, syarat bukti tidak berubah). QRIS: pelanggan disimpan saat charge dan dipakai saat finalize
+- [x] RLS: kasir dan Super Admin baca/tambah/ubah pelanggan dan catat pengingat; hapus pelanggan dan tulis template hanya Super Admin; admin kost tanpa akses
+- [x] Statistik: `v_customer_stats` (security_invoker). Karena RLS kasir hanya membaca transaksi hari ini, kasir memakai fungsi security definer yang memeriksa role: `customer_list`, `customer_segment_counts`, `customer_visits` (tanpa kolom komisi)
+- [x] Halaman `/barber/pelanggan`: cari nama/nomor, segmen belum balik 30/45/60 hari, setia, sekali datang, ulang tahun bulan ini. Segmen hanya berisi pelanggan yang setuju dan tidak opt-out
+- [x] Detail pelanggan: statistik, riwayat kunjungan, catatan, persetujuan/opt-out, riwayat pengingat; hapus hanya Super Admin
+- [x] "Ingatkan via WhatsApp": pilih template, pratinjau, buka `wa.me` (teks dirender di server dari template), dicatat ke `customer_reminders`. Jeda 14 hari dan persetujuan dikunci di database
+- [x] Kasir: kolom pelanggan dengan autocomplete nama/nomor dan "Tambah pelanggan baru" (nama, nomor, persetujuan); booking dicocokkan ke pelanggan lewat nomor. Nama saja tetap boleh seperti sebelumnya
+- [x] Pengaturan (Super Admin): Template Pesan, ambang segmen (`crm_winback_days`, `crm_loyal_visits`). Kartu dashboard "pelanggan belum balik". Export Excel `/api/pelanggan/excel` hanya Super Admin
+- [x] Nomor HP disamarkan di `activity_logs` (`log_customer_changes`)
+- [x] Kartu dashboard "Pelanggan belum balik" (Super Admin dan kasir, tidak untuk admin kost): tab "3 minggu" (21-29 hari) dan "1 bulan+" (>= 30 hari), maks 5 baris, tombol Ingatkan memakai template ajak balik; ambang 21 hari (`crm_card_min_days`) diatur di Pengaturan → Pelanggan. Fungsi `customer_winback_card` (migration `20261215`)
+- [x] Uji: `scripts/e2e/tests/pelanggan-db.mjs` (database), `pelanggan.mjs` (browser), `dashboard-pelanggan.mjs` (kartu dashboard)
+
 ## Tahap 7 — PWA dan poles
 
 - [x] Manifest, ikon, bisa dipasang di layar HP: `src/app/manifest.ts`, ikon dari `scripts/icons/glyph.svg` (`node scripts/generate-icons.mjs`; tanda "A" lime sementara, ganti bila klien punya logo), `apple-icon.png`, `appleWebApp`. Service worker `public/sw.js` hanya menyimpan `offline.html` dan ikon; halaman dan data tidak pernah di-cache dan tidak ada permintaan yang diulang otomatis (`experimental.useOffline` sengaja tidak dipakai karena mengulang Server Action, berisiko transaksi ganda). Banner "Tidak ada koneksi" saat perangkat offline. Ruang aman (safe area) untuk bar bawah di iPhone
@@ -154,8 +171,8 @@ Pembayaran QRIS dinamis lewat Midtrans Core API. QRIS biasa dengan foto bukti te
 
 ## Pengembangan lanjutan (setelah rilis)
 
-- Pengingat WhatsApp otomatis
-- Data pelanggan barber dan riwayat kunjungan
+- Pengingat WhatsApp otomatis (saat ini klik-untuk-chat manual, sengaja tanpa kirim massal)
+- Samarkan nomor HP di log aktivitas tabel `bookings` (saat ini `log_changes()` menyimpan `customer_phone` booking utuh; nomor pelanggan CRM sudah disamarkan)
 - Deposit kost: pencatatan pengembalian
 - Pengurangan stok otomatis per layanan
 - Export laporan untuk kasir (rekap harian barber) dan admin kost (laporan kost). Saat ini `/laporan` dan semua endpoint export hanya untuk Super Admin; kasir dan admin kost melihat ringkasannya di dashboard masing-masing

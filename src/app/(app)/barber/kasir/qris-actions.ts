@@ -27,6 +27,7 @@ const cartSchema = z.object({
   barberId: z.uuid({ error: "Pilih tukang cukur." }),
   customerName: z.string().trim().max(80, { error: "Nama pelanggan maksimal 80 karakter." }).optional(),
   bookingId: z.uuid({ error: "Booking tidak valid." }).optional(),
+  customerId: z.uuid({ error: "Pelanggan tidak valid." }).optional(),
   items: z
     .array(
       z.object({
@@ -55,7 +56,7 @@ export async function createQrisCharge(input: QrisCartInput): Promise<QrisCharge
   if (!isMidtransConfigured()) return { ok: false, message: "QRIS Midtrans belum diatur. Pakai metode QRIS biasa dengan foto bukti." };
   const parsed = cartSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Data tidak valid." };
-  const { barberId, customerName, bookingId, items } = parsed.data;
+  const { barberId, customerName, bookingId, customerId, items } = parsed.data;
 
   // Reads with the caller's session (RLS): active barber, the Midtrans method, catalog prices.
   const supabase = await createClient();
@@ -83,6 +84,14 @@ export async function createQrisCharge(input: QrisCartInput): Promise<QrisCharge
     if (booking.status === "ditolak" || booking.status === "batal") {
       return { ok: false, message: "Booking yang ditolak atau dibatalkan tidak bisa dijadikan transaksi." };
     }
+  }
+
+  // The customer is checked with the caller's session (RLS) and stored on the order, like the booking:
+  // finalize takes it from the row, never from the client.
+  if (customerId) {
+    const { data: customer, error } = await supabase.from("customers").select("id").eq("id", customerId).maybeSingle();
+    if (error) return { ok: false, message: "Gagal membaca pelanggan. Coba lagi." };
+    if (!customer) return { ok: false, message: "Pelanggan tidak ditemukan." };
   }
 
   // Same rules as create_barber_transaction: catalog price unless flexible with a given price.
@@ -121,6 +130,7 @@ export async function createQrisCharge(input: QrisCartInput): Promise<QrisCharge
     payment_method_id: methodRes.data.id,
     customer_name: name,
     booking_id: bookingId ?? null,
+    customer_id: customerId ?? null,
     created_by: profile.id, // auth.uid() is empty for the secret key
     expiry_time: fallbackExpiry, // replaced by the Midtrans expiry when the charge returns one
   });
@@ -158,7 +168,7 @@ async function readOwnRow(orderId: string) {
   const supabase = await createClient();
   return supabase
     .from("midtrans_payments")
-    .select("order_id, status, amount, expiry_time, finalized_at, transaction_id, created_by, barber_id, payment_method_id, customer_name, items, booking_id")
+    .select("order_id, status, amount, expiry_time, finalized_at, transaction_id, created_by, barber_id, payment_method_id, customer_name, items, booking_id, customer_id")
     .eq("order_id", orderId)
     .maybeSingle();
 }
@@ -248,6 +258,7 @@ export async function finalizeQrisTransaction(orderId: string): Promise<QrisFina
     p_proof_path: "",
     p_booking_id: row.booking_id ?? undefined,
     p_midtrans_order_id: orderId,
+    p_customer_id: row.customer_id ?? undefined,
   });
   if (error) {
     // A parallel finalize won the row lock: report its transaction instead of an error.

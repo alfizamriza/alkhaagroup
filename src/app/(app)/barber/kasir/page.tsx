@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
 import { canConvert, type BookingStatus } from "@/lib/booking";
+import { normalizePhone } from "@/lib/customer";
 import { formatDateLong, todayJakarta } from "@/lib/format";
 import { isMidtransConfigured } from "@/lib/midtrans";
 import { createClient } from "@/lib/supabase/server";
@@ -46,7 +47,7 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
     ? (
         await supabase
           .from("bookings")
-          .select("id, customer_name, booking_date, booking_time, status, transaction_id, service_id, barber_id")
+          .select("id, customer_name, customer_phone, booking_date, booking_time, status, transaction_id, service_id, barber_id")
           .eq("id", bookingId)
           .maybeSingle()
       ).data
@@ -82,6 +83,11 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
 
   // "Jadikan transaksi": prefill from the booking. The link itself is validated again in the database.
   let fromBooking: FromBooking | null = null;
+  // Booking -> CRM customer by phone number (RLS: kasir and Super Admin read customers).
+  const bookingPhone = booking ? normalizePhone(booking.customer_phone) : null;
+  const bookingCustomer = bookingPhone
+    ? ((await supabase.from("customers").select("id, name, phone").eq("phone", bookingPhone).maybeSingle()).data ?? null)
+    : null;
   let bookingError: string | null = null;
   if (bookingId) {
     if (!booking) bookingError = "Booking tidak ditemukan.";
@@ -91,6 +97,8 @@ export default async function KasirPage({ searchParams }: PageProps<"/barber/kas
       fromBooking = {
         id: booking.id,
         customerName: booking.customer_name,
+        customerPhone: bookingPhone,
+        customer: bookingCustomer,
         label: `${booking.customer_name} · ${booking.booking_date === today ? "hari ini" : booking.booking_date} ${booking.booking_time.slice(0, 5)}`,
         barberId: catalog.barbers.some((b) => b.id === booking.barber_id) ? booking.barber_id : null,
         serviceId: catalog.services.some((x) => x.id === booking.service_id) ? booking.service_id : null,

@@ -94,7 +94,7 @@ const SNAP_TABLES = [
   "profiles", "barbers", "barber_category_commissions", "barber_transactions", "transaction_items", "bookings",
   "expenses", "stock_items", "stock_movements", "media_files", "rooms", "room_types", "facilities", "room_facilities",
   "tenants", "rent_invoices", "rent_payments", "payment_methods", "expense_categories", "services", "service_categories",
-  "corrections", "midtrans_payments",
+  "corrections", "midtrans_payments", "customers", "customer_reminders", "message_templates",
 ];
 /** Row counts plus key rows. Activity-log rows are excluded on purpose (the log is append-only). */
 export async function snapshot(client) {
@@ -112,6 +112,7 @@ export async function snapshot(client) {
   snap.payment_methods_rows = await rows("payment_methods", "id, name, is_active, requires_proof");
   snap.rooms_rows = await rows("rooms", "id, room_number, price, status, is_active");
   snap.expense_categories_rows = await rows("expense_categories", "id, name, is_active");
+  snap.message_templates_rows = await rows("message_templates", "id, name, kind, body, is_active");
   return snap;
 }
 export function diffSnapshots(a, b) {
